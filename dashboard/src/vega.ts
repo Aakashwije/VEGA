@@ -1,0 +1,165 @@
+// Client for VEGA Core: one shared WebSocket plus small REST helpers.
+import { useCallback, useEffect, useRef, useState } from "react";
+
+export type Route = "local" | "cloud";
+export type OrbState = "idle" | "thinking" | "deep" | "offline";
+
+export interface ToolStep { name: string; args: Record<string, unknown>; result?: string }
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  route?: Route;
+  reason?: string;
+  model?: string;
+  tools: ToolStep[];
+  errors: string[];
+  streaming?: boolean;
+  ts: number;
+}
+export interface Approval { id: string; tool: string; detail: string }
+export interface Status { local_model: string; cloud_model: string | null; user_name: string }
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    headers: { "Content-Type": "application/json" },
+    ...init,
+  });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json() as Promise<T>;
+}
+
+let seq = 0;
+const uid = () => `m${Date.now()}-${seq++}`;
+
+interface StoredMessage { id: number; ts: number; role: "user" | "assistant"; content: string; route: Route | null }
+
+export function useVega() {
+  const [connected, setConnected] = useState(false);
+  const [status, setStatus] = useState<Status | null>(null);
+  const [orb, setOrb] = useState<OrbState>("offline");
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const ws = useRef<WebSocket | null>(null);
+
+  // Mutate the assistant message currently being streamed (or start one).
+  const updateLive = useCallback((fn: (m: ChatMessage) => ChatMessage) => {
+    setMessages((prev) => {
+      const last = prev[prev.length - 1];
+      if (last && last.role === "assistant" && last.streaming) {
+        return [...prev.slice(0, -1), fn(last)];
+      }
+      const fresh: ChatMessage = { id: uid(), role: "assistant", text: "", tools: [], errors: [], streaming: true, ts: Date.now() / 1000 };
+      return [...prev, fn(fresh)];
+    });
+  }, []);
+
+  useEffect(() => {
+    api<StoredMessage[]>("/api/messages?limit=60")
+      .then((rows) =>
+        setMessages(rows.map((r) => ({
+          id: `db${r.id}`, role: r.role, text: r.content, route: r.route ?? undefined, tools: [], errors: [], ts: r.ts,
+        }))),
+      )
+      .catch(() => {});
+
+    let stop = false;
+    let retry: number | undefined;
+    const connect = () => {
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      const sock = new WebSocket(`${proto}://${location.host}/ws`);
+      ws.current = sock;
+      sock.onopen = () => setConnected(true);
+      sock.onclose = () => {
+        setConnected(false);
+        setOrb("offline");
+        if (!stop) retry = window.setTimeout(connect, 2000);
+      };
+      sock.onmessage = (e) => {
+        const ev = JSON.parse(e.data);
+        switch (ev.type) {
+          case "hello":
+            setStatus(ev);
+            setOrb(ev.state);
+            break;
+          case "state":
+            setOrb(ev.state);
+            break;
+          case "user":
+            setMessages((p) => [...p, { id: uid(), role: "user", text: ev.text, tools: [], errors: [], ts: ev.ts }]);
+            break;
+          case "route":
+            updateLive((m) => ({ ...m, route: ev.target, reason: ev.reason, model: ev.model }));
+            break;
+          case "token":
+            updateLive((m) => ({ ...m, text: m.text + ev.text }));
+            break;
+          case "segment":
+            updateLive((m) => ({ ...m, text: m.text + "\n\n" }));
+            break;
+          case "tool_call":
+            updateLive((m) => ({ ...m, tools: [...m.tools, { name: ev.name, args: ev.args }] }));
+            break;
+          case "tool_result":
+            updateLive((m) => {
+              const tools = [...m.tools];
+              const i = tools.findLastIndex((t) => t.name === ev.name && t.result === undefined);
+              if (i >= 0) tools[i] = { ...tools[i], result: ev.result };
+              return { ...m, tools };
+            });
+            break;
+          case "error":
+            updateLive((m) => ({ ...m, errors: [...m.errors, ev.message] }));
+            break;
+          case "done":
+            updateLive((m) => ({ ...m, text: m.text.trim() || ev.text, route: ev.route, streaming: false }));
+            break;
+          case "approval_request":
+            setApprovals((p) => [...p, { id: ev.id, tool: ev.tool, detail: ev.detail }]);
+            break;
+          case "approval_closed":
+            setApprovals((p) => p.filter((a) => a.id !== ev.id));
+            break;
+        }
+      };
+    };
+    connect();
+    return () => {
+      stop = true;
+      window.clearTimeout(retry);
+      ws.current?.close();
+    };
+  }, [updateLive]);
+
+  const send = useCallback((text: string) => {
+    if (ws.current?.readyState === WebSocket.OPEN && text.trim()) {
+      ws.current.send(JSON.stringify({ type: "message", text }));
+    }
+  }, []);
+
+  const answer = useCallback((id: string, approved: boolean) => {
+    ws.current?.send(JSON.stringify({ type: "approval", id, approved }));
+    setApprovals((p) => p.filter((a) => a.id !== id));
+  }, []);
+
+  const clear = useCallback(async () => {
+    await api("/api/messages", { method: "DELETE" });
+    setMessages([]);
+  }, []);
+
+  return { connected, status, orb, messages, approvals, send, answer, clear };
+}
+
+export type Vega = ReturnType<typeof useVega>;
+
+export function usePoll<T>(path: string, everyMs: number): T | null {
+  const [data, setData] = useState<T | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => api<T>(path).then((d) => alive && setData(d)).catch(() => {});
+    load();
+    const t = window.setInterval(load, everyMs);
+    return () => { alive = false; window.clearInterval(t); };
+  }, [path, everyMs]);
+  return data;
+}

@@ -42,6 +42,16 @@ cd core && ../.venv/bin/python -m vega chat
 cd core && ../.venv/bin/python -m vega      # http://127.0.0.1:7777
 ```
 
+### Dashboard
+
+```bash
+cd dashboard && npm install
+npm run build      # VEGA Core then serves it at http://127.0.0.1:7777
+npm run dev        # or: live-reload dev server at http://localhost:5173
+```
+
+The dashboard has live chat with streaming replies, local and cloud route badges, tool steps, and Allow/Deny approval cards. It also shows live Mac stats, today's routing split, conversation history, an editable long-term memory, and the list of skills.
+
 ### Adding the cloud brain
 
 In `.env`:
@@ -69,7 +79,7 @@ Any OpenAI-compatible provider (OpenAI, Groq, OpenRouter) works with `VEGA_CLOUD
 ## Roadmap
 
 - [x] **Phase 1: Core.** Router, local and cloud brains, tools, memory, API
-- [ ] **Phase 2: Dashboard.** React web UI
+- [x] **Phase 2: Dashboard.** React web UI (Home, Conversations, Memory, Skills)
 - [ ] **Phase 3: Voice.** "Hey Vega" wake word, Whisper speech-to-text, Kokoro text-to-speech, barge-in
 - [ ] **Phase 4: Mac app.** Tauri menu-bar app, ⌥Space HUD, `.dmg` installer
 - [ ] **Phase 5: Extended.** Web search, screen vision, document chat, calendar, briefings
@@ -85,5 +95,6 @@ core/vega/      Python backend (FastAPI)
   memory.py     SQLite: messages, facts, notes
   server.py     REST + WebSocket API
   cli.py        terminal chat
+dashboard/      React + Vite web dashboard
 assets/         logo, app icon, menu-bar template icon
 ```
