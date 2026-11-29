@@ -71,6 +71,8 @@ def main() -> None:
                     console.print(f" [dim]✓[/]\n[bold]VEGA ›[/] ", end="")
                 elif t == "segment":
                     console.print()
+                elif t == "retract":
+                    console.print(" [dim](retracted: nothing was actually done; retrying)[/]\n[bold]VEGA ›[/] ", end="")
                 elif t == "error":
                     console.print(f"\n[red]{ev['message']}[/]")
             console.print("\n")

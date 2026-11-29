@@ -14,22 +14,6 @@ DEEP_HINTS = re.compile(
 )
 
 
-# Words that suggest the request needs a tool. Small models misuse tools when
-# they always see them, and the schemas add ~800 prompt tokens, so chit-chat
-# goes without.
-TOOL_HINTS = re.compile(
-    r"\b(time|date|day|today|tomorrow|open|launch|start|close|battery|disk|storage|cpu|"
-    r"memory|ram|system|status|volume|mute|louder|quieter|run|command|terminal|shell|"
-    r"remember|forget|note|notes|todo|to-do|remind|list|done|finish|website|browser|url|"
-    r"search|file|folder|download|install|app|apps|mac)\b",
-    re.IGNORECASE,
-)
-
-
-def needs_tools(text: str) -> bool:
-    return bool(TOOL_HINTS.search(text))
-
-
 @dataclass
 class Route:
     target: str  # local | cloud

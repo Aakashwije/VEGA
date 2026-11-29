@@ -104,6 +104,9 @@ export function useVega() {
           case "token":
             updateLive((m) => ({ ...m, text: m.text + ev.text }));
             break;
+          case "retract":  // the brain took back a claim it couldn't back up
+            updateLive((m) => ({ ...m, text: "" }));
+            break;
           case "segment":
             updateLive((m) => ({ ...m, text: m.text + "\n\n" }));
             break;

@@ -16,10 +16,11 @@ You ─► Router ─┬─► Local brain  (Qwen 3.5 4B on Ollama, tools on you
                └────────────────────────► Cloud brain (Claude / any OpenAI-compatible API)
 ```
 
-- **Local first.** Everyday requests (time, apps, system status, notes, memory, shell commands) run on Qwen through Ollama, free and private.
+- **Local first.** Everyday requests run on Qwen through Ollama, free and private: weather, Mac status, apps and websites, volume, shell commands, long-term memory, and **Calendar, Reminders and Apple Notes** (Calendar syncs with Google Calendar if that account is set up on the Mac).
 - **Deep thinking on demand.** Long, coding or design-heavy requests go to the cloud model. The local model can also escalate on its own.
 - **Override.** Start a message with `/think` to force the cloud model, or `/local` to keep it on Qwen.
-- **Safe by default.** Shell commands always ask for approval first.
+- **Safe by default.** Shell commands ask for approval first. Only a short list of read-only commands (`date`, `ls`, `df`…) runs without asking.
+- **Honest.** If the model says it did something but no tool ran, the claim is taken back and it has to retry or admit it can't.
 - **Long-term memory.** Facts about you, notes and conversation history are stored in SQLite under `data/`.
 
 ## Quick start
@@ -93,7 +94,6 @@ Any OpenAI-compatible provider (OpenAI, Groq, OpenRouter) works with `VEGA_CLOUD
 | `GET /api/system` | CPU, memory, disk, battery |
 | `GET /api/messages` | Conversation history |
 | `GET/POST/DELETE /api/facts` | Long-term memory |
-| `GET /api/notes` | Notes and to-dos |
 | `GET /api/tools` | Available skills |
 | `GET /api/voice` | Voice state |
 | `POST /api/voice/listen` | Push-to-talk: listen for one command |
@@ -116,10 +116,15 @@ core/vega/      Python backend (FastAPI)
   router.py     local vs cloud decision
   tools.py      what VEGA can do on your Mac
   llm_cloud.py  pluggable cloud providers
-  memory.py     SQLite: messages, facts, notes
+  memory.py     SQLite: messages and facts
+  mac.py        Calendar, Reminders and Notes via AppleScript
   server.py     REST + WebSocket API
   cli.py        terminal chat
   voice/        mic + VAD, Whisper STT, Kokoro TTS, wake word & barge-in loop
 dashboard/      React + Vite web dashboard
 assets/         logo, app icon, menu-bar template icon
 ```
+
+## Permissions
+
+The first time VEGA uses Calendar, Reminders or Notes, macOS asks whether your terminal may control that app. Click **OK**. If you clicked "Don't Allow" by mistake, turn it back on under **System Settings → Privacy & Security → Automation**.

@@ -111,6 +111,9 @@ class VoiceLoop:
                 self.tts.say(s)
         elif t == "segment":
             self._sentences = SentenceBuffer()  # drop a pre-tool preamble mid-sentence
+        elif t == "retract":
+            self.tts.stop()                     # stop saying a claim the brain took back
+            self._sentences = SentenceBuffer()
         elif t == "approval_request":
             self.tts.say("I need your permission for that. It's on screen.")
         elif t == "done":

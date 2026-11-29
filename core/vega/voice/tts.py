@@ -25,6 +25,7 @@ def speakable(text: str) -> str:
     text = re.sub(r"https?://\S+", "the link", text)
     text = re.sub(r"[*_#>|~]+", "", text)
     text = re.sub(r"^\s*[-•]\s+", "", text, flags=re.MULTILINE)
+    text = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]", "", text)  # emoji
     return re.sub(r"\s+", " ", text).strip()
 
 
