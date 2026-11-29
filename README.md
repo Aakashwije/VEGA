@@ -52,6 +52,26 @@ npm run dev        # or: live-reload dev server at http://localhost:5173
 
 The dashboard has live chat with streaming replies, local and cloud route badges, tool steps, and Allow/Deny approval cards. It also shows live Mac stats, today's routing split, conversation history, an editable long-term memory, and the list of skills.
 
+### Voice
+
+```bash
+cd core && ../.venv/bin/python -m vega voice-setup   # one-time, ~270 MB of models
+```
+
+Restart Core, open the dashboard, and either:
+- **click the mic** (push-to-talk) and speak a command, or
+- **turn on "Hey Vega"** (top right) and say *"Hey Vega, what time is it?"*. If you say only *"Hey Vega"*, it chimes and waits for your command.
+
+VEGA answers out loud in a British voice (Kokoro `bm_george`). It starts speaking as soon as the first sentence is ready. Talk over it to interrupt. After it finishes, you have a few seconds to reply without saying the wake word again.
+
+macOS will ask for microphone access for your terminal the first time. Barge-in works best with headphones. On speakers, VEGA raises its threshold so it doesn't interrupt itself.
+
+| Part | Engine | Runs |
+|---|---|---|
+| Wake word | Short speech bursts are transcribed and matched against "Vega" | local |
+| Speech-to-text | faster-whisper `base.en` (int8) | local, ~0.4 s |
+| Text-to-speech | Kokoro (int8 ONNX); macOS `say` as fallback | local |
+
 ### Adding the cloud brain
 
 In `.env`:
@@ -75,12 +95,16 @@ Any OpenAI-compatible provider (OpenAI, Groq, OpenRouter) works with `VEGA_CLOUD
 | `GET/POST/DELETE /api/facts` | Long-term memory |
 | `GET /api/notes` | Notes and to-dos |
 | `GET /api/tools` | Available skills |
+| `GET /api/voice` | Voice state |
+| `POST /api/voice/listen` | Push-to-talk: listen for one command |
+| `POST /api/voice/wake` | `{"enabled": true}` turns the "Hey Vega" wake word on |
+| `POST /api/voice/stop` | Stop speaking |
 
 ## Roadmap
 
 - [x] **Phase 1: Core.** Router, local and cloud brains, tools, memory, API
 - [x] **Phase 2: Dashboard.** React web UI (Home, Conversations, Memory, Skills)
-- [ ] **Phase 3: Voice.** "Hey Vega" wake word, Whisper speech-to-text, Kokoro text-to-speech, barge-in
+- [x] **Phase 3: Voice.** "Hey Vega" wake word, Whisper speech-to-text, Kokoro text-to-speech, barge-in
 - [ ] **Phase 4: Mac app.** Tauri menu-bar app, ⌥Space HUD, `.dmg` installer
 - [ ] **Phase 5: Extended.** Web search, screen vision, document chat, calendar, briefings
 
@@ -95,6 +119,7 @@ core/vega/      Python backend (FastAPI)
   memory.py     SQLite: messages, facts, notes
   server.py     REST + WebSocket API
   cli.py        terminal chat
+  voice/        mic + VAD, Whisper STT, Kokoro TTS, wake word & barge-in loop
 dashboard/      React + Vite web dashboard
 assets/         logo, app icon, menu-bar template icon
 ```

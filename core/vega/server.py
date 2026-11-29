@@ -19,6 +19,7 @@ from pydantic import BaseModel
 
 from .brain import Brain
 from .config import ROOT, load_config
+from .voice import VoiceLoop
 
 APPROVAL_TIMEOUT = 180
 
@@ -30,8 +31,14 @@ class Hub:
         self.loop: asyncio.AbstractEventLoop | None = None
         self.turn_lock = asyncio.Lock()
         self.state = "idle"  # idle | thinking | deep
+        self.listeners: list = []  # in-process subscribers, e.g. the voice loop
 
     async def broadcast(self, event: dict) -> None:
+        for fn in self.listeners:
+            try:
+                fn(event)
+            except Exception:
+                pass
         for ws in list(self.clients):
             try:
                 await ws.send_json(event)
@@ -72,13 +79,28 @@ class Hub:
 cfg = load_config()
 hub = Hub()
 brain = Brain(cfg, confirm=hub.confirm)
+voice: VoiceLoop | None = None
+
+
+def _from_thread(coro) -> None:
+    asyncio.run_coroutine_threadsafe(coro, hub.loop)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    global voice
     hub.loop = asyncio.get_running_loop()
     threading.Thread(target=_safe_warm_up, daemon=True).start()
+    voice = VoiceLoop(
+        cfg,
+        submit=lambda text: _from_thread(run_turn(text, source="voice")),
+        on_state=lambda ev: _from_thread(hub.broadcast(ev)),
+    )
+    hub.listeners.append(voice.on_event)
+    if cfg.wake_on_start:
+        voice.start()
     yield
+    voice.stop()
 
 
 def _safe_warm_up():
@@ -97,7 +119,7 @@ app.add_middleware(
 )
 
 
-async def run_turn(text: str) -> None:
+async def run_turn(text: str, source: str = "text") -> None:
     async with hub.turn_lock:
         loop = asyncio.get_running_loop()
         queue: asyncio.Queue = asyncio.Queue()
@@ -111,7 +133,7 @@ async def run_turn(text: str) -> None:
             finally:
                 loop.call_soon_threadsafe(queue.put_nowait, None)
 
-        await hub.broadcast({"type": "user", "text": text, "ts": time.time()})
+        await hub.broadcast({"type": "user", "text": text, "source": source, "ts": time.time()})
         await hub.set_state("thinking")
         loop.run_in_executor(None, work)
         while (ev := await queue.get()) is not None:
@@ -127,6 +149,8 @@ async def ws_endpoint(ws: WebSocket):
     await ws.accept()
     hub.clients.add(ws)
     await ws.send_json({"type": "hello", **brain.status(), "state": hub.state})
+    if voice:
+        await ws.send_json(voice.status())
     try:
         while True:
             msg = await ws.receive_json()
@@ -143,6 +167,10 @@ async def ws_endpoint(ws: WebSocket):
 # ---- REST ------------------------------------------------------------------
 class FactIn(BaseModel):
     text: str
+
+
+class WakeIn(BaseModel):
+    enabled: bool
 
 
 @app.get("/api/status")
@@ -204,6 +232,31 @@ def tools():
     ]
 
 
+@app.get("/api/voice")
+def voice_status():
+    return voice.status()
+
+
+@app.post("/api/voice/listen")
+def voice_listen():
+    """Push-to-talk: listen for one command now."""
+    voice.push_to_talk()
+    return voice.status()
+
+
+@app.post("/api/voice/wake")
+def voice_wake(body: WakeIn):
+    voice.set_wake(body.enabled)
+    return voice.status()
+
+
+@app.post("/api/voice/stop")
+def voice_stop():
+    """Stop talking now."""
+    voice.stop_speaking()
+    return voice.status()
+
+
 # Built dashboard, served from the same origin when present.
 _dist = ROOT / "dashboard" / "dist"
 if _dist.is_dir():
@@ -217,6 +270,7 @@ def main():
     print(f"\n  ✦ VEGA Core is running\n")
     print(f"    Dashboard   {url}" + ("" if _dist.is_dir() else "  (not built: cd dashboard && npm run build)"))
     print(f"    Local       {cfg.local_model}")
-    print(f"    Cloud       {brain.cloud.label if brain.cloud else 'off'}\n")
+    print(f"    Cloud       {brain.cloud.label if brain.cloud else 'off'}")
+    print(f"    Voice       wake word {'on' if cfg.wake_on_start else 'off'} · \"Hey {cfg.wake_word.title()}\"\n")
     print("  Press Ctrl+C to stop.\n")
     uvicorn.run(app, host=cfg.host, port=cfg.port, log_level="warning")

@@ -21,10 +21,18 @@ const ORB_COPY = {
   thinking: ["Working on it", "The local brain is on this one."],
   deep: ["Thinking deeply", "Escalated to the cloud brain."],
   offline: ["Core offline", "Start VEGA Core: python -m vega"],
+  listening: ["Listening…", "Go ahead, I'm all ears."],
+  speaking: ["Speaking", "Talk over me any time to interrupt."],
 } as const;
 
 function Message({ m }: { m: ChatMessage }) {
-  if (m.role === "user") return <div className="msg-user">{m.text}</div>;
+  if (m.role === "user")
+    return (
+      <div className="msg-user">
+        {m.source === "voice" && <span className="via-voice" title="Spoken"><Icon.mic size={13} /></span>}
+        {m.text}
+      </div>
+    );
   return (
     <div className="msg-vega">
       {m.route && (
@@ -53,6 +61,8 @@ function Conversation({ vega }: { vega: Vega }) {
   const end = useRef<HTMLDivElement>(null);
   const busy = vega.orb === "thinking" || vega.orb === "deep";
   const [title, sub] = ORB_COPY[vega.orb];
+  const voiceState = vega.voice?.state;
+  const hearing = voiceState === "listening" || voiceState === "transcribing";
 
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [vega.messages]);
 
@@ -60,7 +70,8 @@ function Conversation({ vega }: { vega: Vega }) {
     <section className="card convo" aria-label="Conversation">
       <div className="convo-head">
         <Orb state={vega.orb} />
-        <div><strong>{title}</strong><span>{sub}</span></div>
+        <div style={{ flex: 1 }}><strong>{title}</strong><span>{sub}</span></div>
+        {vega.orb === "speaking" && <button className="btn" onClick={vega.stopSpeaking}>Stop</button>}
       </div>
       <div className="stream" aria-live="polite">
         {vega.messages.length === 0 && <p className="empty">No conversation yet. Try “What's my battery at?” or “Open Spotify”.</p>}
@@ -71,7 +82,8 @@ function Conversation({ vega }: { vega: Vega }) {
         <label htmlFor="ask" className="sr-only">Ask VEGA</label>
         <input id="ask" value={draft} onChange={(e) => setDraft(e.target.value)} autoComplete="off"
           placeholder={vega.connected ? "Ask anything, or start with /think" : "Waiting for VEGA Core…"} disabled={!vega.connected} />
-        <button type="button" className="icon-btn" aria-label="Speak (voice arrives in Phase 3)" title="Voice arrives in Phase 3" disabled>
+        <button type="button" className={`icon-btn ${hearing ? "hot" : ""}`} onClick={vega.listen}
+          aria-label={hearing ? "Listening" : "Speak to VEGA"} title="Speak (push to talk)" disabled={!vega.connected || !vega.voice}>
           <Icon.mic />
         </button>
         <button type="submit" className="icon-btn primary" aria-label="Send" disabled={!vega.connected || busy || !draft.trim()}>
@@ -87,6 +99,7 @@ function Activity({ vega }: { vega: Vega }) {
   return (
     <section className="card" aria-label="Live activity">
       <div className="card-head"><h2>Live activity</h2>{live && <span className="label">{live.route ?? "…"}</span>}</div>
+      {vega.voice?.state === "error" && <div className="err">Voice error: {vega.voice.error}. Check microphone permission for your terminal in System Settings → Privacy &amp; Security → Microphone.</div>}
       {vega.approvals.map((a) => (
         <div key={a.id} className="approval">
           <div><strong>Allow {a.tool.replace("_", " ")}?</strong><code>{a.detail}</code></div>
@@ -175,6 +188,13 @@ export function Home({ vega }: { vega: Vega }) {
         </div>
         <div className="chips">
           <span className="chip"><span className={`dot ${vega.connected ? "" : "off"}`} />{vega.connected ? "All systems nominal" : "Core offline"}</span>
+          {vega.voice && (
+            <button type="button" className={`chip toggle ${vega.voice.wake ? "on" : ""}`} aria-pressed={vega.voice.wake}
+              onClick={() => vega.setWake(!vega.voice!.wake)}
+              title={vega.voice.wake ? "VEGA is listening for its name" : "Turn on to wake VEGA by voice"}>
+              <Icon.mic size={14} />“Hey {vega.voice.wake_word.replace(/^./, (c) => c.toUpperCase())}” {vega.voice.wake ? "on" : "off"}
+            </button>
+          )}
         </div>
       </header>
       <div className="columns">

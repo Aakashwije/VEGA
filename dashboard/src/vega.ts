@@ -2,13 +2,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type Route = "local" | "cloud";
-export type OrbState = "idle" | "thinking" | "deep" | "offline";
+export type OrbState = "idle" | "thinking" | "deep" | "offline" | "listening" | "speaking";
+export interface VoiceStatus {
+  state: "off" | "loading" | "ready" | "sleeping" | "listening" | "transcribing" | "thinking" | "speaking" | "error";
+  wake: boolean;
+  wake_word: string;
+  tts: string;
+  stt: string;
+  error?: string;
+}
 
 export interface ToolStep { name: string; args: Record<string, unknown>; result?: string }
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   text: string;
+  source?: "voice" | "text";
   route?: Route;
   reason?: string;
   model?: string;
@@ -40,6 +49,7 @@ export function useVega() {
   const [orb, setOrb] = useState<OrbState>("offline");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [voice, setVoice] = useState<VoiceStatus | null>(null);
   const ws = useRef<WebSocket | null>(null);
 
   // Mutate the assistant message currently being streamed (or start one).
@@ -86,7 +96,7 @@ export function useVega() {
             setOrb(ev.state);
             break;
           case "user":
-            setMessages((p) => [...p, { id: uid(), role: "user", text: ev.text, tools: [], errors: [], ts: ev.ts }]);
+            setMessages((p) => [...p, { id: uid(), role: "user", text: ev.text, source: ev.source, tools: [], errors: [], ts: ev.ts }]);
             break;
           case "route":
             updateLive((m) => ({ ...m, route: ev.target, reason: ev.reason, model: ev.model }));
@@ -113,6 +123,9 @@ export function useVega() {
             break;
           case "done":
             updateLive((m) => ({ ...m, text: m.text.trim() || ev.text, route: ev.route, streaming: false }));
+            break;
+          case "voice":
+            setVoice(ev);
             break;
           case "approval_request":
             setApprovals((p) => [...p, { id: ev.id, tool: ev.tool, detail: ev.detail }]);
@@ -147,7 +160,17 @@ export function useVega() {
     setMessages([]);
   }, []);
 
-  return { connected, status, orb, messages, approvals, send, answer, clear };
+  const listen = useCallback(() => api("/api/voice/listen", { method: "POST" }).catch(() => {}), []);
+  const stopSpeaking = useCallback(() => api("/api/voice/stop", { method: "POST" }).catch(() => {}), []);
+  const setWake = useCallback((enabled: boolean) =>
+    api<VoiceStatus>("/api/voice/wake", { method: "POST", body: JSON.stringify({ enabled }) }).then(setVoice).catch(() => {}), []);
+
+  // Voice activity takes precedence over the brain's state on the orb.
+  const vs = voice?.state;
+  const face: OrbState =
+    vs === "listening" || vs === "transcribing" ? "listening" : vs === "speaking" ? "speaking" : orb;
+
+  return { connected, status, orb: face, messages, approvals, voice, send, answer, clear, listen, stopSpeaking, setWake };
 }
 
 export type Vega = ReturnType<typeof useVega>;
