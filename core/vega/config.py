@@ -21,6 +21,22 @@ class Config:
     host: str
     port: int
     data_dir: Path
+    # voice
+    wake_on_start: bool
+    wake_word: str
+    stt_model: str
+    tts_engine: str  # kokoro | say
+    tts_voice: str   # Kokoro voice id
+    say_voice: str   # macOS voice, the fallback
+    speak_all: bool  # also speak replies to typed messages
+
+    @property
+    def models_dir(self) -> Path:
+        return self.data_dir / "models"
+
+
+def _on(name: str, default: str = "off") -> bool:
+    return os.getenv(name, default).strip().lower() in {"1", "on", "true", "yes"}
 
 
 def load_config() -> Config:
@@ -36,4 +52,11 @@ def load_config() -> Config:
         host=os.getenv("VEGA_HOST", "127.0.0.1"),
         port=int(os.getenv("VEGA_PORT", "7777")),
         data_dir=data_dir,
+        wake_on_start=_on("VEGA_WAKE_WORD_ON_START"),
+        wake_word=os.getenv("VEGA_WAKE_WORD", "vega").strip().lower(),
+        stt_model=os.getenv("VEGA_STT_MODEL", "base.en"),
+        tts_engine=os.getenv("VEGA_TTS", "kokoro").strip().lower(),
+        tts_voice=os.getenv("VEGA_TTS_VOICE", "bm_george"),
+        say_voice=os.getenv("VEGA_SAY_VOICE", "Daniel"),
+        speak_all=_on("VEGA_SPEAK_ALL"),
     )

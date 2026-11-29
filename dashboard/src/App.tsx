@@ -46,6 +46,7 @@ export default function App() {
         <div className="engine-card">
           <div className="row"><span className={`dot ${vega.connected ? "" : "off"}`} />Local · {vega.status?.local_model ?? "—"}</div>
           <div className="row"><span className={`dot ${vega.status?.cloud_model ? "ember" : "off"}`} />Cloud · {vega.status?.cloud_model ?? "not configured"}</div>
+          <div className="row"><span className={`dot ${vega.voice && vega.voice.state !== "off" ? "" : "off"}`} />Voice · {vega.voice?.tts ?? "—"}</div>
         </div>
       </nav>
       <main className="main">
