@@ -49,6 +49,7 @@ class VoiceLoop:
 
         self.mode = "sleeping"
         self.deadline = 0.0
+        self.hard_deadline = 0.0
         self.state = "off"
         self._speak_turn = False      # speak the reply currently streaming?
         self._muted_turn = False      # user barged in; ignore the rest of this reply
@@ -131,6 +132,7 @@ class VoiceLoop:
     def _listen(self, window: float) -> None:
         self.mode = "listening"
         self.deadline = time.monotonic() + window
+        self.hard_deadline = self.deadline + 4  # background noise can't hold the mic open
         self._set_state("listening")
 
     def _idle_state(self) -> str:
@@ -153,8 +155,7 @@ class VoiceLoop:
             return
         seg = Segmenter()
         idle_since = time.monotonic()
-        if self.mode != "listening":
-            self._set_state(self._idle_state())
+        self._set_state("listening" if self.mode == "listening" else self._idle_state())
 
         try:
             while not self._stop.is_set():
@@ -190,7 +191,7 @@ class VoiceLoop:
                     self.stop_speaking()              # barge-in
                     self._listen(LISTEN_WINDOW)
                 elif event == "start" and self.mode == "listening":
-                    self.deadline = now + 15          # keep listening while they talk
+                    self.deadline = min(now + 3, self.hard_deadline)  # they're talking
                 elif event == "end" and audio is not None:
                     self._handle(audio)
         finally:
@@ -215,8 +216,8 @@ class VoiceLoop:
                 return
 
         if not text:
-            if command_mode:
-                self._listen(max(1.0, self.deadline - time.monotonic()))
+            if command_mode:  # just noise: keep the remaining window, don't extend it
+                self._set_state("listening")
             return
         self.mode = "sleeping"
         self._set_state("thinking")

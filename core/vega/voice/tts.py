@@ -1,7 +1,8 @@
 """Text-to-speech: Kokoro (local neural voice) with macOS `say` as fallback.
 
-Sentences are queued and spoken in order; stop() cuts off speech at once,
-which is what makes barge-in work.
+Sentences are synthesized in order and handed to the shared audio player,
+so the next one is ready while the current one plays. stop() cuts speech
+off at once, which is what makes barge-in work.
 """
 
 import queue
@@ -11,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-import sounddevice as sd
+from .audio import player
 
 KOKORO_FILES = ("kokoro-v1.0.int8.onnx", "voices-v1.0.bin")
 
@@ -55,14 +56,19 @@ class TTS:
         self.kokoro = None
         kdir = models_dir / "kokoro"
         if engine == "kokoro" and all((kdir / f).exists() for f in KOKORO_FILES):
+            import onnxruntime as ort
             from kokoro_onnx import Kokoro
 
-            self.kokoro = Kokoro(str(kdir / KOKORO_FILES[0]), str(kdir / KOKORO_FILES[1]))
+            # Leave CPU for speech recognition and the audio thread.
+            opts = ort.SessionOptions()
+            opts.intra_op_num_threads = 4
+            opts.inter_op_num_threads = 1
+            session = ort.InferenceSession(str(kdir / KOKORO_FILES[0]), opts,
+                                           providers=["CPUExecutionProvider"])
+            self.kokoro = Kokoro.from_session(session, str(kdir / KOKORO_FILES[1]))
         self.engine = "kokoro" if self.kokoro else "say"
 
-        # Two stages so the next sentence is synthesized while this one plays.
         self._q: queue.Queue[tuple[int, str]] = queue.Queue()
-        self._audio: queue.Queue[tuple[int, object, int]] = queue.Queue(maxsize=2)
         self._gen = 0
         self._busy: dict[int, int] = {}  # generation -> stages working on it
         self._last_active = 0.0
@@ -70,8 +76,6 @@ class TTS:
         self._proc: subprocess.Popen | None = None
         target = self._synth_worker if self.kokoro else self._say_worker
         threading.Thread(target=target, daemon=True, name="vega-tts").start()
-        if self.kokoro:
-            threading.Thread(target=self._play_worker, daemon=True, name="vega-tts-play").start()
 
     @property
     def label(self) -> str:
@@ -79,9 +83,10 @@ class TTS:
 
     @property
     def speaking(self) -> bool:
-        # The grace period covers hand-offs between the two stages.
-        # Work left over from before a stop() doesn't count.
-        return (self._busy.get(self._gen, 0) > 0 or not self._q.empty() or not self._audio.empty()
+        # Work left over from before a stop() doesn't count; the grace period
+        # covers the hand-off between synthesis and playback.
+        return (self._busy.get(self._gen, 0) > 0 or not self._q.empty()
+                or (self.kokoro is not None and player().busy)
                 or time.monotonic() - self._last_active < 0.35)
 
     def say(self, text: str) -> None:
@@ -92,13 +97,13 @@ class TTS:
     def stop(self) -> None:
         self._gen += 1
         self._last_active = 0.0
-        for q in (self._q, self._audio):
-            while not q.empty():
-                try:
-                    q.get_nowait()
-                except queue.Empty:
-                    break
-        sd.stop()
+        while not self._q.empty():
+            try:
+                self._q.get_nowait()
+            except queue.Empty:
+                break
+        if self.kokoro:
+            player().clear()
         if self._proc and self._proc.poll() is None:
             self._proc.terminate()
 
@@ -119,26 +124,9 @@ class TTS:
             try:
                 samples, sr = self.kokoro.create(text, voice=self.voice, speed=1.05, lang="en-gb")
                 if gen == self._gen:
-                    self._audio.put((gen, samples, sr))
+                    player().play(samples, sr)
             except Exception:
                 pass  # a bad sentence shouldn't kill the voice
-            finally:
-                self._working(gen, -1)
-
-    def _play_worker(self) -> None:
-        while True:
-            gen, samples, sr = self._audio.get()
-            if gen != self._gen:
-                continue
-            self._working(gen, 1)
-            try:
-                sd.play(samples, sr)
-                end = time.monotonic() + len(samples) / sr
-                while time.monotonic() < end:
-                    if gen != self._gen:
-                        sd.stop()
-                        break
-                    time.sleep(0.03)
             finally:
                 self._working(gen, -1)
 

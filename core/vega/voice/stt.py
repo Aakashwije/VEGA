@@ -16,7 +16,7 @@ class STT:
         from faster_whisper import WhisperModel
 
         self.model = WhisperModel(
-            model, device="cpu", compute_type="int8",
+            model, device="cpu", compute_type="int8", cpu_threads=4,
             download_root=str(models_dir / "whisper"),
         )
 
