@@ -83,7 +83,8 @@ function Conversation({ vega }: { vega: Vega }) {
         <input id="ask" value={draft} onChange={(e) => setDraft(e.target.value)} autoComplete="off"
           placeholder={vega.connected ? "Ask anything, or start with /think" : "Waiting for VEGA Core…"} disabled={!vega.connected} />
         <button type="button" className={`icon-btn ${hearing ? "hot" : ""}`} onClick={vega.listen}
-          aria-label={hearing ? "Listening" : "Speak to VEGA"} title="Speak (push to talk)" disabled={!vega.connected || !vega.voice}>
+          aria-label={hearing ? "Listening" : "Speak to VEGA"} disabled={!vega.connected || !vega.voice}
+          title={!vega.connected ? "VEGA Core is offline" : !vega.voice ? "Voice isn't available: restart VEGA Core" : "Speak (push to talk)"}>
           <Icon.mic />
         </button>
         <button type="submit" className="icon-btn primary" aria-label="Send" disabled={!vega.connected || busy || !draft.trim()}>
@@ -99,6 +100,7 @@ function Activity({ vega }: { vega: Vega }) {
   return (
     <section className="card" aria-label="Live activity">
       <div className="card-head"><h2>Live activity</h2>{live && <span className="label">{live.route ?? "…"}</span>}</div>
+      {vega.connected && !vega.voice && <p className="empty">Voice is off because this VEGA Core is out of date. Restart it (Ctrl+C, then <code className="mono">python -m vega</code>) to enable the mic.</p>}
       {vega.voice?.state === "error" && <div className="err">Voice error: {vega.voice.error}. Check microphone permission for your terminal in System Settings → Privacy &amp; Security → Microphone.</div>}
       {vega.approvals.map((a) => (
         <div key={a.id} className="approval">
