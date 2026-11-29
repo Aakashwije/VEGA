@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- macOS template image: only alpha matters, so the star's knockout is a mask -->
+  <defs>
+    <mask id="cut">
+      <rect width="64" height="64" fill="#fff"/>
+      <path d="M32 3 C33.6 23.5 40.5 30.4 61 32 C40.5 33.6 33.6 40.5 32 61 C30.4 40.5 23.5 33.6 3 32 C23.5 30.4 30.4 23.5 32 3 Z" fill="none" stroke="#000" stroke-width="6"/>
+    </mask>
+  </defs>
+  <circle cx="32" cy="32" r="21" fill="none" stroke="#000" stroke-width="5" mask="url(#cut)"/>
+  <path d="M32 3 C33.6 23.5 40.5 30.4 61 32 C40.5 33.6 33.6 40.5 32 61 C30.4 40.5 23.5 33.6 3 32 C23.5 30.4 30.4 23.5 32 3 Z" fill="#000"/>
+</svg>

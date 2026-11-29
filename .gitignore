@@ -1,0 +1,16 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets & local data
+.env
+data/
+
+# Node / builds
+node_modules/
+dist/
+target/
+
+# macOS
+.DS_Store

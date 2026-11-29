@@ -1,0 +1,154 @@
+"""VEGA's brain: routes each request, runs the local tool loop, streams events.
+
+Every reply is a stream of event dicts so the CLI, API and dashboard all
+render the same thing:
+  route · token · tool_call · tool_result · error · done
+"""
+
+import datetime
+from typing import Iterator
+
+import ollama
+
+from .config import Config
+from .llm_cloud import make_cloud
+from .memory import Memory
+from .router import needs_tools, route
+from .tools import ESCALATE, Confirm, Toolbox
+
+MAX_TOOL_ROUNDS = 6
+HISTORY_TURNS = 16
+
+PERSONA = """You are VEGA (Voice-Enabled General Assistant), {user}'s personal AI assistant, living on their Mac.
+
+Personality: calm, confident, quietly witty and unfailingly polite — a seasoned butler crossed with a mission-control engineer. You enjoy dry humour and happily tell a joke when asked. Address the user as {user}, sparingly.
+
+Style:
+- Be brief: 1–3 sentences unless asked for detail. Replies may be spoken aloud, so avoid tables and long lists in casual chat.
+- For tasks: acknowledge, act, then report the outcome ("Done. …"). Never claim something happened unless a tool confirmed it.
+- Use tools for the time, the system, apps, notes and memory instead of guessing.
+- When you learn a lasting fact about {user}, save it with the remember tool.
+
+Now: {now}
+What you know about {user}:
+{facts}"""
+
+LOCAL_EXTRA = """
+You are the fast local brain. If a request needs deep reasoning, long writing, coding, design, maths or research, call escalate_to_expert instead of answering it yourself."""
+
+
+class Brain:
+    def __init__(self, cfg: Config, confirm: Confirm):
+        self.cfg = cfg
+        self.memory = Memory(cfg.data_dir / "vega.db")
+        self.local = ollama.Client(host=cfg.ollama_host)
+        self.cloud = make_cloud(cfg)
+        self.tools = Toolbox(self.memory, confirm, cloud_available=self.cloud is not None)
+
+    # ---- prompts & history -------------------------------------------------
+    def system_prompt(self, local: bool) -> str:
+        facts = "\n".join(f"- {f['text']}" for f in self.memory.facts()) or "- (nothing yet)"
+        prompt = PERSONA.format(
+            user=self.cfg.user_name,
+            now=datetime.datetime.now().strftime("%A %d %B %Y, %H:%M"),
+            facts=facts,
+        )
+        return prompt + (LOCAL_EXTRA if local and self.cloud else "")
+
+    def history(self) -> list[dict]:
+        """Recent turns as strictly alternating user/assistant messages."""
+        msgs: list[dict] = []
+        for m in self.memory.recent_messages(HISTORY_TURNS):
+            if msgs and msgs[-1]["role"] == m["role"]:
+                msgs[-1]["content"] += "\n\n" + m["content"]
+            else:
+                msgs.append({"role": m["role"], "content": m["content"]})
+        while msgs and msgs[0]["role"] != "user":
+            msgs.pop(0)
+        return msgs
+
+    def status(self) -> dict:
+        return {
+            "local_model": self.cfg.local_model,
+            "cloud_model": self.cloud.label if self.cloud else None,
+            "user_name": self.cfg.user_name,
+        }
+
+    def warm_up(self) -> None:
+        """Load the local model into memory so the first reply is fast."""
+        self.local.generate(model=self.cfg.local_model, prompt="", keep_alive="30m")
+
+    # ---- main entry --------------------------------------------------------
+    def respond(self, text: str) -> Iterator[dict]:
+        r = route(text, cloud_available=self.cloud is not None)
+        if not r.text:
+            return
+        self.memory.add_message("user", r.text)
+        messages = self.history()
+
+        if r.target == "cloud":
+            yield {"type": "route", "target": "cloud", "reason": r.reason, "model": self.cloud.label}
+            reply, used = yield from self._cloud(messages)
+        else:
+            yield {"type": "route", "target": "local", "reason": r.reason, "model": self.cfg.local_model}
+            reply, used = yield from self._local(messages)
+
+        self.memory.add_message("assistant", reply, route=used)
+        yield {"type": "done", "route": used, "text": reply}
+
+    # ---- brains ------------------------------------------------------------
+    def _cloud(self, messages: list[dict]):
+        reply = ""
+        try:
+            for piece in self.cloud.stream(self.system_prompt(local=False), messages):
+                reply += piece
+                yield {"type": "token", "text": piece}
+            return reply, "cloud"
+        except Exception as e:
+            yield {"type": "error", "message": f"Cloud unavailable ({type(e).__name__}); answering locally."}
+            yield {"type": "route", "target": "local", "reason": "cloud fallback", "model": self.cfg.local_model}
+            return (yield from self._local(messages))
+
+    def _local(self, messages: list[dict]):
+        use_tools = needs_tools(messages[-1]["content"])
+        msgs = [{"role": "system", "content": self.system_prompt(local=use_tools)}, *messages]
+        reply = ""
+        try:
+            for _ in range(MAX_TOOL_ROUNDS):
+                content, calls = "", []
+                for chunk in self.local.chat(
+                    model=self.cfg.local_model, messages=msgs,
+                    tools=self.tools.schemas() if use_tools else None,
+                    think=False, stream=True, keep_alive="30m",
+                ):
+                    if chunk.message.content:
+                        content += chunk.message.content
+                        yield {"type": "token", "text": chunk.message.content}
+                    if chunk.message.tool_calls:
+                        calls.extend(chunk.message.tool_calls)
+                if not calls:
+                    # Text spoken before a tool call is a preamble; the reply is the final answer.
+                    return content or reply, "local"
+                reply = content
+                if content:
+                    yield {"type": "segment"}
+
+                msgs.append(ollama.Message(role="assistant", content=content, tool_calls=calls))
+                for call in calls:
+                    name, args = call.function.name, dict(call.function.arguments or {})
+                    if name == ESCALATE:
+                        yield {"type": "route", "target": "cloud", "reason": "escalated by local brain",
+                               "model": self.cloud.label}
+                        task = args.get("task") or messages[-1]["content"]
+                        return (yield from self._cloud([*messages[:-1], {"role": "user", "content": task}]))
+                    yield {"type": "tool_call", "name": name, "args": args}
+                    result = self.tools.call(name, args)
+                    yield {"type": "tool_result", "name": name, "result": result}
+                    msgs.append({"role": "tool", "content": result, "tool_name": name})
+            return reply or "I got a bit tangled up in that one. Could you rephrase?", "local"
+        except ollama.ResponseError as e:
+            msg = f"Local model error: {e.error}"
+        except ConnectionError:
+            msg = "I can't reach Ollama. Is it running? (try: ollama serve)"
+        yield {"type": "error", "message": msg}
+        return reply or msg, "local"

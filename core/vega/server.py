@@ -1,0 +1,216 @@
+"""VEGA Core API: REST for state, one WebSocket for live conversation.
+
+Every connected client (dashboard, Mac app, menu bar) gets every event, so
+all surfaces stay in sync. Risky tools broadcast an approval request that
+any client can answer.
+"""
+
+import asyncio
+import threading
+import time
+import uuid
+from contextlib import asynccontextmanager
+
+import psutil
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from .brain import Brain
+from .config import ROOT, load_config
+
+APPROVAL_TIMEOUT = 180
+
+
+class Hub:
+    def __init__(self):
+        self.clients: set[WebSocket] = set()
+        self.pending: dict[str, asyncio.Future] = {}
+        self.loop: asyncio.AbstractEventLoop | None = None
+        self.turn_lock = asyncio.Lock()
+        self.state = "idle"  # idle | thinking | deep
+
+    async def broadcast(self, event: dict) -> None:
+        for ws in list(self.clients):
+            try:
+                await ws.send_json(event)
+            except Exception:
+                self.clients.discard(ws)
+
+    async def set_state(self, state: str) -> None:
+        self.state = state
+        await self.broadcast({"type": "state", "state": state})
+
+    # Called from the brain's worker thread.
+    def confirm(self, tool: str, detail: str) -> bool:
+        if not self.clients:
+            return False
+        fut = asyncio.run_coroutine_threadsafe(self._ask(tool, detail), self.loop)
+        try:
+            return fut.result(timeout=APPROVAL_TIMEOUT)
+        except Exception:
+            return False
+
+    async def _ask(self, tool: str, detail: str) -> bool:
+        rid = uuid.uuid4().hex
+        fut = self.loop.create_future()
+        self.pending[rid] = fut
+        await self.broadcast({"type": "approval_request", "id": rid, "tool": tool, "detail": detail})
+        try:
+            return await fut
+        finally:
+            self.pending.pop(rid, None)
+            await self.broadcast({"type": "approval_closed", "id": rid})
+
+    def resolve(self, rid: str, approved: bool) -> None:
+        fut = self.pending.get(rid)
+        if fut and not fut.done():
+            fut.set_result(bool(approved))
+
+
+cfg = load_config()
+hub = Hub()
+brain = Brain(cfg, confirm=hub.confirm)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    hub.loop = asyncio.get_running_loop()
+    threading.Thread(target=_safe_warm_up, daemon=True).start()
+    yield
+
+
+def _safe_warm_up():
+    try:
+        brain.warm_up()
+    except Exception:
+        pass  # Ollama may not be up yet; the first request will report it
+
+
+app = FastAPI(title="VEGA Core", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=r"^(https?://(localhost|127\.0\.0\.1)(:\d+)?|tauri://localhost)$",
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+async def run_turn(text: str) -> None:
+    async with hub.turn_lock:
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue = asyncio.Queue()
+
+        def work():
+            try:
+                for ev in brain.respond(text):
+                    loop.call_soon_threadsafe(queue.put_nowait, ev)
+            except Exception as e:
+                loop.call_soon_threadsafe(queue.put_nowait, {"type": "error", "message": str(e)})
+            finally:
+                loop.call_soon_threadsafe(queue.put_nowait, None)
+
+        await hub.broadcast({"type": "user", "text": text, "ts": time.time()})
+        await hub.set_state("thinking")
+        loop.run_in_executor(None, work)
+        while (ev := await queue.get()) is not None:
+            if ev["type"] == "route":
+                await hub.set_state("deep" if ev["target"] == "cloud" else "thinking")
+            await hub.broadcast(ev)
+        await hub.set_state("idle")
+
+
+# ---- WebSocket -------------------------------------------------------------
+@app.websocket("/ws")
+async def ws_endpoint(ws: WebSocket):
+    await ws.accept()
+    hub.clients.add(ws)
+    await ws.send_json({"type": "hello", **brain.status(), "state": hub.state})
+    try:
+        while True:
+            msg = await ws.receive_json()
+            if msg.get("type") == "message" and str(msg.get("text", "")).strip():
+                asyncio.create_task(run_turn(str(msg["text"])))
+            elif msg.get("type") == "approval":
+                hub.resolve(str(msg.get("id")), bool(msg.get("approved")))
+    except WebSocketDisconnect:
+        pass
+    finally:
+        hub.clients.discard(ws)
+
+
+# ---- REST ------------------------------------------------------------------
+class FactIn(BaseModel):
+    text: str
+
+
+@app.get("/api/status")
+def status():
+    return {**brain.status(), "state": hub.state, "clients": len(hub.clients)}
+
+
+@app.get("/api/system")
+def system():
+    vm = psutil.virtual_memory()
+    disk = psutil.disk_usage("/")
+    batt = psutil.sensors_battery()
+    return {
+        "cpu": psutil.cpu_percent(interval=None),
+        "memory": {"used": vm.used, "total": vm.total},
+        "disk": {"free": disk.free, "total": disk.total},
+        "battery": {"percent": batt.percent, "plugged": batt.power_plugged} if batt else None,
+    }
+
+
+@app.get("/api/messages")
+def messages(limit: int = 50):
+    return brain.memory.recent_messages(limit)
+
+
+@app.delete("/api/messages")
+def clear_messages():
+    brain.memory.clear_messages()
+    return {"ok": True}
+
+
+@app.get("/api/facts")
+def facts():
+    return brain.memory.facts()
+
+
+@app.post("/api/facts")
+def add_fact(fact: FactIn):
+    return {"id": brain.memory.add_fact(fact.text)}
+
+
+@app.delete("/api/facts/{fact_id}")
+def delete_fact(fact_id: int):
+    if not brain.memory.delete_fact(fact_id):
+        raise HTTPException(404)
+    return {"ok": True}
+
+
+@app.get("/api/notes")
+def notes(include_done: bool = False):
+    return brain.memory.notes(include_done)
+
+
+@app.get("/api/tools")
+def tools():
+    return [
+        {"name": t.name, "description": t.description, "needs_confirm": t.needs_confirm}
+        for t in brain.tools.tools.values()
+    ]
+
+
+# Built dashboard, served from the same origin when present.
+_dist = ROOT / "dashboard" / "dist"
+if _dist.is_dir():
+    app.mount("/", StaticFiles(directory=_dist, html=True), name="dashboard")
+
+
+def main():
+    import uvicorn
+
+    uvicorn.run(app, host=cfg.host, port=cfg.port, log_level="warning")
