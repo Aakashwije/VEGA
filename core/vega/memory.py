@@ -72,13 +72,19 @@ class Memory:
     def facts(self) -> list[dict]:
         return [dict(r) for r in self._exec("SELECT * FROM facts ORDER BY id")]
 
+    def update_fact(self, fact_id: int, text: str) -> bool:
+        text = text.strip()
+        if not text:
+            return False
+        return self._exec("UPDATE facts SET text = ? WHERE id = ?", (text, fact_id)).rowcount > 0
+
     def delete_fact(self, fact_id: int) -> bool:
         return self._exec("DELETE FROM facts WHERE id = ?", (fact_id,)).rowcount > 0
 
     # notes / to-dos
     def add_note(self, text: str) -> int:
         return self._exec(
-            "INSERT INTO notes (ts, text) VALUES (?, ?)", (time.time(), text)
+            "INSERT INTO notes (ts, text) VALUES (?, ?)", (time.time(), text.strip())
         ).lastrowid
 
     def notes(self, include_done: bool = False) -> list[dict]:
@@ -86,4 +92,12 @@ class Memory:
         return [dict(r) for r in self._exec(sql + " ORDER BY id")]
 
     def complete_note(self, note_id: int) -> bool:
-        return self._exec("UPDATE notes SET done = 1 WHERE id = ?", (note_id,)).rowcount > 0
+        return self.set_note_done(note_id, True)
+
+    def set_note_done(self, note_id: int, done: bool) -> bool:
+        return self._exec(
+            "UPDATE notes SET done = ? WHERE id = ?", (1 if done else 0, note_id)
+        ).rowcount > 0
+
+    def delete_note(self, note_id: int) -> bool:
+        return self._exec("DELETE FROM notes WHERE id = ?", (note_id,)).rowcount > 0

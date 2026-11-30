@@ -63,7 +63,13 @@ class Hub:
         rid = uuid.uuid4().hex
         fut = self.loop.create_future()
         self.pending[rid] = fut
-        await self.broadcast({"type": "approval_request", "id": rid, "tool": tool, "detail": detail})
+        await self.broadcast({
+            "type": "approval_request",
+            "id": rid,
+            "tool": tool,
+            "detail": detail,
+            "timeout": APPROVAL_TIMEOUT,
+        })
         try:
             return await fut
         finally:
@@ -169,6 +175,14 @@ class FactIn(BaseModel):
     text: str
 
 
+class NoteIn(BaseModel):
+    text: str
+
+
+class NotePatch(BaseModel):
+    done: bool
+
+
 class WakeIn(BaseModel):
     enabled: bool
 
@@ -212,6 +226,13 @@ def add_fact(fact: FactIn):
     return {"id": brain.memory.add_fact(fact.text)}
 
 
+@app.patch("/api/facts/{fact_id}")
+def update_fact(fact_id: int, fact: FactIn):
+    if not brain.memory.update_fact(fact_id, fact.text):
+        raise HTTPException(404)
+    return {"ok": True}
+
+
 @app.delete("/api/facts/{fact_id}")
 def delete_fact(fact_id: int):
     if not brain.memory.delete_fact(fact_id):
@@ -224,10 +245,36 @@ def notes(include_done: bool = False):
     return brain.memory.notes(include_done)
 
 
+@app.post("/api/notes")
+def add_note(note: NoteIn):
+    if not note.text.strip():
+        raise HTTPException(400, "Note text required")
+    return {"id": brain.memory.add_note(note.text)}
+
+
+@app.patch("/api/notes/{note_id}")
+def update_note(note_id: int, patch: NotePatch):
+    if not brain.memory.set_note_done(note_id, patch.done):
+        raise HTTPException(404)
+    return {"ok": True}
+
+
+@app.delete("/api/notes/{note_id}")
+def delete_note(note_id: int):
+    if not brain.memory.delete_note(note_id):
+        raise HTTPException(404)
+    return {"ok": True}
+
+
 @app.get("/api/tools")
 def tools():
     return [
-        {"name": t.name, "description": t.description, "needs_confirm": t.needs_confirm}
+        {
+            "name": t.name,
+            "description": t.description,
+            "needs_confirm": t.needs_confirm,
+            "params": {k: {"type": typ, "description": desc} for k, (typ, desc) in t.params.items()},
+        }
         for t in brain.tools.tools.values()
     ]
 
