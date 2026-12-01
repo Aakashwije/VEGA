@@ -1,6 +1,7 @@
 """VEGA's toolbox: things the local brain can do on this Mac."""
 
 import datetime
+import shutil
 import subprocess
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -121,8 +122,9 @@ class Toolbox:
                   "Use only when no other tool fits.",
                   {"command": ("string", "The shell command to run")}, needs_confirm=True)
         def run_shell(command):
-            r = subprocess.run(command, shell=True, capture_output=True, text=True,
-                               timeout=60, executable="/bin/zsh")
+            shell_bin = shutil.which("zsh") or "/bin/sh"
+            r = subprocess.run(command, shell=True, capture_output=True, text=True,  # nosec B602
+                               timeout=60, executable=shell_bin)
             out = (r.stdout + r.stderr).strip() or "(no output)"
             return f"exit {r.returncode}\n{out[:4000]}"
 

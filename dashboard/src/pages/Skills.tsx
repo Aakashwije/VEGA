@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Lock, Play, Search, Sparkles } from "lucide-react";
-import { toolIcon } from "../components/ToolTrace";
+import { ToolIcon } from "../components/ToolTrace";
 import { api, type ToolSpec, type Vega } from "../vega";
 
 type SkillCategory = "Mac Control" | "Memory & Notes" | "Execution" | "Cloud Intelligence";
@@ -148,7 +148,6 @@ export function Skills({ vega }: { vega: Vega }) {
               </div>
               <div className="skill-grid">
                 {items.map((t) => {
-                  const IconComp = toolIcon(t.name);
                   const meta = SKILL_META[t.name];
                   const params = Object.entries(t.params ?? meta?.fallbackParams ?? {});
                   const isCloud = t.name === "escalate_to_expert";
@@ -157,7 +156,7 @@ export function Skills({ vega }: { vega: Vega }) {
                     <article key={t.name} className={`card skill-card ${isCloud ? "is-cloud" : ""}`}>
                       <div className="skill-top">
                         <span className={`skill-ico ${isCloud ? "ember" : ""}`}>
-                          <IconComp size={17} />
+                          <ToolIcon name={t.name} size={17} />
                         </span>
                         <div className="skill-badges">
                           {t.needs_confirm && (
