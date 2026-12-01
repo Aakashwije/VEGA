@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
-import { Download, Mic, Search, Trash2 } from "lucide-react";
+import { Check, Copy, Download, Mic, Search, Trash2 } from "lucide-react";
 import { Markdown } from "../components/Markdown";
+import { VegaAvatar } from "../components/Orb";
 import { useToast } from "../components/Overlays";
 import { ToolTraceList } from "../components/ToolTrace";
 import type { ChatMessage, Vega } from "../vega";
@@ -31,6 +32,16 @@ export function Conversations({
   const { toast } = useToast();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const stats = useMemo(() => {
+    const replies = vega.messages.filter((m) => m.role === "assistant");
+    const local = replies.filter((m) => m.route !== "cloud").length;
+    const cloud = replies.filter((m) => m.route === "cloud").length;
+    const voice = vega.messages.filter((m) => m.source === "voice").length;
+    const localPct = replies.length ? Math.round((local / replies.length) * 100) : 100;
+    return { total: vega.messages.length, local, cloud, voice, localPct };
+  }, [vega.messages]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -53,6 +64,14 @@ export function Conversations({
     }
     return map;
   }, [filtered]);
+
+  const copyTurn = (m: ChatMessage) => {
+    navigator.clipboard.writeText(m.text).then(() => {
+      setCopiedId(m.id);
+      toast("Message copied", "success");
+      window.setTimeout(() => setCopiedId((cur) => (cur === m.id ? null : cur)), 1500);
+    });
+  };
 
   const exportMarkdown = () => {
     const lines = [
@@ -80,7 +99,7 @@ export function Conversations({
       <header className="page-head">
         <div>
           <p className="label" style={{ margin: "0 0 6px" }}>
-            {vega.messages.length} stored turns
+            Conversation Archive
           </p>
           <h1>Conversations</h1>
         </div>
@@ -97,6 +116,25 @@ export function Conversations({
           )}
         </div>
       </header>
+
+      <div className="stat-strip">
+        <div className="stat-tile">
+          <span className="label">Stored turns</span>
+          <strong className="mono">{stats.total}</strong>
+        </div>
+        <div className="stat-tile">
+          <span className="label">Private local</span>
+          <strong className="mono blue-text">{stats.localPct}%</strong>
+        </div>
+        <div className="stat-tile">
+          <span className="label">Cloud deep</span>
+          <strong className="mono ember-text">{stats.cloud}</strong>
+        </div>
+        <div className="stat-tile">
+          <span className="label">Voice turns</span>
+          <strong className="mono">{stats.voice}</strong>
+        </div>
+      </div>
 
       <div className="toolbar">
         <div className="search-box">
@@ -140,29 +178,42 @@ export function Conversations({
               </div>
               <ul className="history-list">
                 {g.items.map((m) => (
-                  <li key={m.id} className="history-item">
+                  <li key={m.id} className={`history-item role-${m.role}`}>
                     <div className="history-head">
-                      <span
-                        className={`pill ${
-                          m.role === "user"
-                            ? "blue"
-                            : m.route === "cloud"
-                              ? ""
-                              : "neutral"
-                        }`}
-                      >
-                        {m.role === "user" ? (
-                          <span className="row-inline">
-                            {m.source === "voice" && <Mic size={11} />}
-                            you
-                          </span>
-                        ) : (
-                          m.route ?? "vega"
-                        )}
-                      </span>
-                      <span className="mono muted-text history-time">
-                        {new Date(m.ts * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
-                      </span>
+                      <div className="row">
+                        {m.role === "assistant" && <VegaAvatar route={m.route} />}
+                        <span
+                          className={`pill ${
+                            m.role === "user"
+                              ? "blue"
+                              : m.route === "cloud"
+                                ? ""
+                                : "neutral"
+                          }`}
+                        >
+                          {m.role === "user" ? (
+                            <span className="row-inline">
+                              {m.source === "voice" && <Mic size={11} />}
+                              you
+                            </span>
+                          ) : (
+                            m.route ?? "vega"
+                          )}
+                        </span>
+                      </div>
+                      <div className="row">
+                        <span className="mono muted-text history-time">
+                          {new Date(m.ts * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+                        </span>
+                        <button
+                          type="button"
+                          className="msg-act-btn"
+                          onClick={() => copyTurn(m)}
+                          aria-label="Copy message"
+                        >
+                          {copiedId === m.id ? <Check size={12} /> : <Copy size={12} />}
+                        </button>
+                      </div>
                     </div>
                     <ToolTraceList tools={m.tools} />
                     <div className="history-body">

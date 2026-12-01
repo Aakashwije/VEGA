@@ -110,7 +110,12 @@ function Shell() {
         </div>
 
         <div className="engine-card">
-          <div className="engine-title label">Engine Status</div>
+          <div className="engine-head">
+            <span className="engine-title label">Engine Status</span>
+            <span className={`engine-link ${vega.connected ? "online" : ""}`}>
+              {vega.connected ? "LIVE" : "OFF"}
+            </span>
+          </div>
           <div className="row">
             <span className={`dot ${vega.connected ? "" : "off"}`} />
             <span className="engine-key">Local</span>
@@ -119,13 +124,18 @@ function Shell() {
           <div className="row">
             <span className={`dot ${vega.status?.cloud_model ? "ember" : "off"}`} />
             <span className="engine-key">Cloud</span>
-            <span className="engine-val mono">{vega.status?.cloud_model ?? "off"}</span>
+            <span className="engine-val mono">{vega.status?.cloud_model ?? "standby"}</span>
           </div>
-          <div className="row">
+          <button
+            type="button"
+            className="engine-voice-row"
+            onClick={() => setVoiceHudOpen(true)}
+            title="Open Voice Focus HUD (⌥Space)"
+          >
             <span className={`dot ${vega.voice && vega.voice.state !== "off" ? "" : "off"}`} />
             <span className="engine-key">Voice</span>
             <span className="engine-val mono">{vega.voice?.tts ?? "—"}</span>
-          </div>
+          </button>
         </div>
       </nav>
 
@@ -155,6 +165,7 @@ function Shell() {
             vega={vega}
             onOpenVoiceHud={() => setVoiceHudOpen(true)}
             onOpenPalette={() => setPaletteOpen(true)}
+            onRequestClear={() => setConfirmClearOpen(true)}
           />
         )}
         {page === "conversations" && (

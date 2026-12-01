@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Lock, Play, Sparkles } from "lucide-react";
+import { Lock, Play, Search, Sparkles } from "lucide-react";
 import { toolIcon } from "../components/ToolTrace";
 import { api, type ToolSpec, type Vega } from "../vega";
 
+type SkillCategory = "Mac Control" | "Memory & Notes" | "Execution" | "Cloud Intelligence";
+
 interface SkillMeta {
-  category: "Mac Control" | "Memory & Notes" | "Execution" | "Cloud Intelligence";
+  category: SkillCategory;
   example: string;
   fallbackParams?: Record<string, { type: string; description: string }>;
 }
@@ -55,10 +57,12 @@ const SKILL_META: Record<string, SkillMeta> = {
   },
 };
 
-const ORDER: SkillMeta["category"][] = ["Mac Control", "Memory & Notes", "Execution", "Cloud Intelligence"];
+const ORDER: SkillCategory[] = ["Mac Control", "Memory & Notes", "Execution", "Cloud Intelligence"];
 
 export function Skills({ vega }: { vega: Vega }) {
   const [tools, setTools] = useState<ToolSpec[] | null>(null);
+  const [query, setQuery] = useState("");
+  const [activeCat, setActiveCat] = useState<SkillCategory | "All">("All");
 
   useEffect(() => {
     api<ToolSpec[]>("/api/tools")
@@ -68,14 +72,17 @@ export function Skills({ vega }: { vega: Vega }) {
 
   const grouped = useMemo(() => {
     if (!tools) return [];
-    const map = new Map<SkillMeta["category"], ToolSpec[]>();
+    const q = query.trim().toLowerCase();
+    const map = new Map<SkillCategory, ToolSpec[]>();
     for (const cat of ORDER) map.set(cat, []);
     for (const t of tools) {
       const cat = SKILL_META[t.name]?.category ?? "Mac Control";
+      if (activeCat !== "All" && cat !== activeCat) continue;
+      if (q && !t.name.toLowerCase().includes(q) && !t.description.toLowerCase().includes(q)) continue;
       map.get(cat)!.push(t);
     }
     return ORDER.map((cat) => ({ cat, items: map.get(cat) ?? [] })).filter((g) => g.items.length > 0);
-  }, [tools]);
+  }, [tools, query, activeCat]);
 
   return (
     <div className="subpage">
@@ -87,9 +94,36 @@ export function Skills({ vega }: { vega: Vega }) {
           <h1>Skills</h1>
         </div>
         <div className="chips">
-          <span className="chip">{tools?.length ?? 0} capabilities active</span>
+          <span className="chip">
+            <span className="dot" />
+            {tools?.length ?? 0} capabilities active
+          </span>
         </div>
       </header>
+
+      <div className="toolbar">
+        <div className="search-box">
+          <Search size={15} />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search tools by name or description…"
+            aria-label="Search skills"
+          />
+        </div>
+        <div className="filter-pills" role="group" aria-label="Filter by category">
+          {(["All", ...ORDER] as const).map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              className={`filter-pill ${activeCat === cat ? "active" : ""}`}
+              onClick={() => setActiveCat(cat)}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {tools === null ? (
         <section className="card">
@@ -98,13 +132,19 @@ export function Skills({ vega }: { vega: Vega }) {
             <div className="skel short" />
           </div>
         </section>
+      ) : grouped.length === 0 ? (
+        <section className="card">
+          <p className="empty">No skills match your search.</p>
+        </section>
       ) : (
         <div className="skill-sections">
           {grouped.map(({ cat, items }) => (
             <section key={cat} className="skill-section">
               <div className="skill-section-head">
                 <h2>{cat}</h2>
-                <span className="label">{items.length} {items.length === 1 ? "tool" : "tools"}</span>
+                <span className="label">
+                  {items.length} {items.length === 1 ? "tool" : "tools"}
+                </span>
               </div>
               <div className="skill-grid">
                 {items.map((t) => {
@@ -112,6 +152,7 @@ export function Skills({ vega }: { vega: Vega }) {
                   const meta = SKILL_META[t.name];
                   const params = Object.entries(t.params ?? meta?.fallbackParams ?? {});
                   const isCloud = t.name === "escalate_to_expert";
+                  const example = meta?.example ?? `Use ${t.name.replaceAll("_", " ")}`;
                   return (
                     <article key={t.name} className={`card skill-card ${isCloud ? "is-cloud" : ""}`}>
                       <div className="skill-top">
@@ -151,13 +192,13 @@ export function Skills({ vega }: { vega: Vega }) {
                         </div>
                       )}
 
+                      <div className="skill-example">“{example}”</div>
+
                       <div className="skill-foot">
                         <button
                           type="button"
                           className="btn subtle-btn skill-try"
-                          onClick={() =>
-                            vega.seedPrompt(meta?.example ?? `Use ${t.name.replaceAll("_", " ")}`)
-                          }
+                          onClick={() => vega.seedPrompt(example)}
                         >
                           <Play size={12} /> Try in chat
                         </button>

@@ -1,14 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Brain, Check, Edit3, ListTodo, Plus, Search, Trash2, X } from "lucide-react";
+import { Brain, Check, Edit3, ListTodo, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
 import { useToast } from "../components/Overlays";
 import { api, type FactItem, type NoteItem } from "../vega";
 
+const SUGGESTED_FACTS = [
+  "Prefers concise, direct answers without fluff",
+  "Works best in the mornings with minimal interruptions",
+  "Uses macOS with VS Code and zsh terminal",
+];
+
+const SUGGESTED_NOTES = [
+  "Review VEGA dashboard UI pull request",
+  "Configure cloud API key in .env for /think",
+];
+
 function classifyFact(text: string): { label: string; tone: "blue" | "ember" | "neutral" } {
   const s = text.toLowerCase();
-  if (/\b(prefer|likes?|loves?|hates?|mode|theme|music|coffee|tea|voice)\b/.test(s)) {
+  if (/\b(prefer|likes?|loves?|hates?|mode|theme|music|coffee|tea|voice|concise)\b/.test(s)) {
     return { label: "Preference", tone: "blue" };
   }
-  if (/\b(work|project|team|company|engineer|build|code|mac|repo)\b/.test(s)) {
+  if (/\b(work|project|team|company|engineer|build|code|mac|repo|terminal)\b/.test(s)) {
     return { label: "Work", tone: "ember" };
   }
   if (/\b(morning|night|schedule|timezone|meeting|daily|routine)\b/.test(s)) {
@@ -53,11 +64,11 @@ export function Memory() {
     loadNotes();
   }, [loadNotes]);
 
-  const addFact = async () => {
-    const text = factDraft.trim();
+  const addFact = async (override?: string) => {
+    const text = (override ?? factDraft).trim();
     if (!text) return;
     await api("/api/facts", { method: "POST", body: JSON.stringify({ text }) });
-    setFactDraft("");
+    if (!override) setFactDraft("");
     toast("Saved to long-term memory", "success");
     loadFacts();
   };
@@ -69,7 +80,6 @@ export function Memory() {
       await api(`/api/facts/${id}`, { method: "PATCH", body: JSON.stringify({ text }) });
       toast("Memory updated", "success");
     } catch {
-      // Fallback for older Core without PATCH: create new + remove old
       await api("/api/facts", { method: "POST", body: JSON.stringify({ text }) });
       await api(`/api/facts/${id}`, { method: "DELETE" });
       toast("Memory updated", "success");
@@ -84,12 +94,12 @@ export function Memory() {
     loadFacts();
   };
 
-  const addNote = async () => {
-    const text = noteDraft.trim();
+  const addNote = async (override?: string) => {
+    const text = (override ?? noteDraft).trim();
     if (!text) return;
     try {
       await api("/api/notes", { method: "POST", body: JSON.stringify({ text }) });
-      setNoteDraft("");
+      if (!override) setNoteDraft("");
       toast("Note added", "success");
       loadNotes();
     } catch {
@@ -148,7 +158,7 @@ export function Memory() {
 
       <div className="knowledge-grid">
         {/* Long-term Facts */}
-        <section className="card">
+        <section className="card accent-blue">
           <div className="card-head">
             <h2 className="row-title">
               <Brain size={16} className="blue-text" />
@@ -196,11 +206,23 @@ export function Memory() {
               <div className="skel short" />
             </div>
           ) : filteredFacts.length === 0 ? (
-            <p className="empty">
-              {facts?.length === 0
-                ? "Nothing yet. Say “remember that…” in chat, or add a fact above."
-                : "No memories match that filter."}
-            </p>
+            <div className="empty-box">
+              <p className="empty">
+                {facts?.length === 0
+                  ? "Nothing remembered yet. Say “remember that…” in chat, or click an example below:"
+                  : "No memories match that filter."}
+              </p>
+              {facts?.length === 0 && (
+                <div className="suggest-chips">
+                  {SUGGESTED_FACTS.map((s) => (
+                    <button key={s} type="button" className="suggest-chip" onClick={() => addFact(s)}>
+                      <Sparkles size={12} className="blue-text" />
+                      <span>{s}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           ) : (
             <ul className="list">
               {filteredFacts.map((f) => {
@@ -239,7 +261,9 @@ export function Memory() {
                         <div className="fact-content">
                           <div className="fact-text">{f.text}</div>
                           <div className="fact-meta">
-                            <span className={`pill ${tag.tone === "blue" ? "blue" : tag.tone === "neutral" ? "neutral" : ""}`}>
+                            <span
+                              className={`pill ${tag.tone === "blue" ? "blue" : tag.tone === "neutral" ? "neutral" : ""}`}
+                            >
                               {tag.label}
                             </span>
                             <small>{new Date(f.ts * 1000).toLocaleDateString()}</small>
@@ -276,7 +300,7 @@ export function Memory() {
         </section>
 
         {/* Notes & To-dos */}
-        <section className="card">
+        <section className="card accent-ember">
           <div className="card-head">
             <h2 className="row-title">
               <ListTodo size={16} className="ember-text" />
@@ -318,7 +342,17 @@ export function Memory() {
               <div className="skel short" />
             </div>
           ) : notes.length === 0 ? (
-            <p className="empty">No notes yet. Ask VEGA to “add a note…” or create one above.</p>
+            <div className="empty-box">
+              <p className="empty">No open notes yet. Ask VEGA to “add a note…” or try one below:</p>
+              <div className="suggest-chips">
+                {SUGGESTED_NOTES.map((s) => (
+                  <button key={s} type="button" className="suggest-chip" onClick={() => addNote(s)}>
+                    <Plus size={12} className="ember-text" />
+                    <span>{s}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           ) : (
             <ul className="list">
               {notes.map((n) => (
