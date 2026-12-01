@@ -1,4 +1,4 @@
-name: Enterprise CI
+name: CI
 
 on:
   push:
@@ -143,14 +143,14 @@ jobs:
         run: npm audit --audit-level=high
 
   ci-gate:
-    name: Enterprise CI Gate
+    name: CI Gate
     runs-on: ubuntu-latest
     needs: [dashboard-quality, core-quality, security-audit]
     if: always()
     steps:
       - name: Evaluate pipeline gate
         run: |
-          echo "### VEGA Enterprise CI Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "### VEGA CI Summary" >> "$GITHUB_STEP_SUMMARY"
           echo "| Check | Result |" >> "$GITHUB_STEP_SUMMARY"
           echo "| --- | --- |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Dashboard (Lint, Types, Tests, Bundle Budget) | \`${{ needs.dashboard-quality.result }}\` |" >> "$GITHUB_STEP_SUMMARY"
@@ -160,6 +160,6 @@ jobs:
           if [ "${{ needs.dashboard-quality.result }}" != "success" ] || \
              [ "${{ needs.core-quality.result }}" != "success" ] || \
              [ "${{ needs.security-audit.result }}" != "success" ]; then
-            echo "::error::One or more required enterprise CI checks failed."
+            echo "::error::One or more required CI checks failed."
             exit 1
           fi

@@ -31,10 +31,10 @@ def test_facts_dedup_update_and_delete(tmp_memory):
 
 
 def test_notes_lifecycle(tmp_memory):
-    nid = tmp_memory.add_note("  Ship enterprise CI  ")
+    nid = tmp_memory.add_note("  Ship VEGA CI  ")
     open_notes = tmp_memory.notes(include_done=False)
     assert len(open_notes) == 1
-    assert open_notes[0]["text"] == "Ship enterprise CI"
+    assert open_notes[0]["text"] == "Ship VEGA CI"
     assert open_notes[0]["done"] == 0
 
     assert tmp_memory.complete_note(nid) is True

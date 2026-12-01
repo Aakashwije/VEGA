@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the full VEGA Enterprise CI suite locally (mirrors .github/workflows/ci.yml).
+# Run the full VEGA CI suite locally (mirrors .github/workflows/ci.yml).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -44,4 +44,4 @@ echo "=== [3/3] Security · Bandit SAST & pip-audit ==="
 )
 
 echo ""
-echo "✓ All VEGA Enterprise CI checks passed!"
+echo "✓ All VEGA CI checks passed!"
