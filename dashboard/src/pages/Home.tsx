@@ -9,21 +9,24 @@ import {
   Copy,
   Cpu,
   HardDrive,
+  ListTodo,
   Mic,
   Radio,
   RotateCw,
   ShieldCheck,
   Sparkles,
   Square,
+  Trash2,
+  Volume2,
   Wand2,
   Zap,
 } from "lucide-react";
 import { ApprovalCard } from "../components/ApprovalCard";
 import { Markdown } from "../components/Markdown";
 import { NotesWidget } from "../components/NotesWidget";
-import { LivingOrb } from "../components/Orb";
+import { LivingOrb, Soundwave, VegaAvatar } from "../components/Orb";
 import { useToast } from "../components/Overlays";
-import { Sparkline } from "../components/Sparkline";
+import { DonutRing, Sparkline } from "../components/Sparkline";
 import { ToolTraceList } from "../components/ToolTrace";
 import { usePoll, type ChatMessage, type RouteMode, type Vega } from "../vega";
 
@@ -46,20 +49,43 @@ function formatTime(ts: number) {
 }
 
 const ORB_COPY = {
-  idle: ["Ready when you are", "Click the orb for Voice Focus HUD, or type below."],
-  thinking: ["Working on it", "Local brain is handling this request."],
-  deep: ["Thinking deeply", "Escalated to the cloud brain."],
+  idle: ["Ready when you are", "Click the orb for Voice Focus HUD, or press ⌘K for commands."],
+  thinking: ["Working on it", "Local brain is processing your request privately."],
+  deep: ["Thinking deeply", "Escalated to the cloud brain for complex reasoning."],
   offline: ["Core offline", "Start VEGA Core: cd core && ../.venv/bin/python -m vega"],
-  listening: ["Listening…", "Go ahead, I'm all ears."],
-  speaking: ["Speaking", "Talk over me any time to interrupt."],
+  listening: ["Listening…", "Speak naturally — I'll transcribe locally."],
+  speaking: ["Speaking", "Talk over me anytime to interrupt."],
 } as const;
 
 const STARTER_PROMPTS = [
-  { label: "Check Mac vitals", prompt: "What's my CPU, memory, and battery status right now?" },
-  { label: "Show my notes", prompt: "List my open notes and to-dos." },
-  { label: "Open Spotify", prompt: "Open Spotify" },
-  { label: "Deep architecture", prompt: "/think Design a clean event-driven architecture for a local-first AI assistant" },
+  { label: "Check Mac vitals", prompt: "What's my CPU, memory, and battery status right now?", tag: "Local tool" },
+  { label: "Review open notes", prompt: "List my open notes and to-dos.", tag: "Memory" },
+  { label: "Launch Spotify", prompt: "Open Spotify", tag: "Mac control" },
+  { label: "Deep architecture", prompt: "/think Design a clean event-driven architecture for a local-first AI assistant", tag: "Cloud /think" },
 ];
+
+const SLASH_COMMANDS = [
+  { cmd: "/think ", title: "/think", desc: "Force Cloud brain for deep reasoning & coding", tone: "ember" as const },
+  { cmd: "/local ", title: "/local", desc: "Keep request 100% private on local Qwen", tone: "blue" as const },
+  { cmd: "/voice", title: "/voice", desc: "Open the full-screen Voice Focus HUD", tone: "cyan" as const },
+  { cmd: "/clear", title: "/clear", desc: "Clear conversation history", tone: "neutral" as const },
+];
+
+function ThinkingIndicator({ route, startedAt }: { route?: "local" | "cloud"; startedAt: number }) {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => setElapsed((Date.now() - startedAt) / 1000), 100);
+    return () => window.clearInterval(t);
+  }, [startedAt]);
+
+  return (
+    <div className={`thinking-pill ${route === "cloud" ? "cloud" : "local"}`}>
+      <Soundwave active tone={route === "cloud" ? "ember" : "blue"} />
+      <span>{route === "cloud" ? "Reasoning on cloud brain…" : "Thinking locally…"}</span>
+      <span className="mono muted-text">{elapsed.toFixed(1)}s</span>
+    </div>
+  );
+}
 
 function MessageRow({
   m,
@@ -106,49 +132,57 @@ function MessageRow({
 
   return (
     <div className="msg-row assistant">
-      <div className="msg-vega">
-        <div className="msg-vega-meta">
-          {m.route && (
-            <span className={`route ${m.route}`}>
-              <span className={`dot ${m.route === "cloud" ? "ember" : ""}`} />
-              {m.route}
-              {m.model ? ` · ${m.model}` : ""}
-              {m.reason && m.streaming ? ` · ${m.reason}` : ""}
-            </span>
-          )}
-          <span className="msg-ts mono">{formatTime(m.ts)}</span>
-        </div>
-
-        <ToolTraceList tools={m.tools} />
-
-        {(m.text || m.streaming) && <Markdown text={m.text} streaming={m.streaming} />}
-
-        {m.errors.map((e, i) => (
-          <div key={i} className="err-box">
-            {e}
-          </div>
-        ))}
-
-        {!m.streaming && m.text && (
-          <div className="msg-actions">
-            <button type="button" className="msg-act-btn" onClick={copyText}>
-              {copied ? <Check size={12} /> : <Copy size={12} />}
-              {copied ? "Copied" : "Copy"}
-            </button>
-            {prevUserText && m.route !== "cloud" && (
-              <button
-                type="button"
-                className="msg-act-btn ember-hover"
-                disabled={!canRetry}
-                onClick={() => onRetryCloud(prevUserText)}
-                title="Re-run this prompt on the cloud brain"
-              >
-                <RotateCw size={12} />
-                Retry with Cloud
-              </button>
+      <div className="msg-vega-shell">
+        <VegaAvatar route={m.route} streaming={m.streaming} />
+        <div className="msg-vega">
+          <div className="msg-vega-meta">
+            <span className="msg-author">VEGA</span>
+            {m.route && (
+              <span className={`route-tag ${m.route}`}>
+                <span className={`dot ${m.route === "cloud" ? "ember" : ""}`} />
+                {m.route}
+                {m.model ? ` · ${m.model}` : ""}
+              </span>
             )}
+            {m.reason && m.streaming && <span className="route-reason">· {m.reason}</span>}
+            <span className="msg-ts mono">{formatTime(m.ts)}</span>
           </div>
-        )}
+
+          <ToolTraceList tools={m.tools} />
+
+          {m.streaming && !m.text && m.tools.length === 0 ? (
+            <ThinkingIndicator route={m.route} startedAt={m.ts * 1000} />
+          ) : (
+            (m.text || m.streaming) && <Markdown text={m.text} streaming={m.streaming} />
+          )}
+
+          {m.errors.map((e, i) => (
+            <div key={i} className="err-box">
+              {e}
+            </div>
+          ))}
+
+          {!m.streaming && m.text && (
+            <div className="msg-actions">
+              <button type="button" className="msg-act-btn" onClick={copyText}>
+                {copied ? <Check size={12} /> : <Copy size={12} />}
+                {copied ? "Copied" : "Copy"}
+              </button>
+              {prevUserText && m.route !== "cloud" && (
+                <button
+                  type="button"
+                  className="msg-act-btn ember-hover"
+                  disabled={!canRetry}
+                  onClick={() => onRetryCloud(prevUserText)}
+                  title="Re-run this prompt on the cloud brain"
+                >
+                  <RotateCw size={12} />
+                  Retry with Cloud
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -157,12 +191,15 @@ function MessageRow({
 function Conversation({
   vega,
   onOpenVoiceHud,
+  onRequestClear,
 }: {
   vega: Vega;
   onOpenVoiceHud: () => void;
+  onRequestClear: () => void;
 }) {
   const [draft, setDraft] = useState("");
   const [pinned, setPinned] = useState(true);
+  const [slashIndex, setSlashIndex] = useState(0);
   const streamRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -170,8 +207,19 @@ function Conversation({
   const [title, sub] = ORB_COPY[vega.orb];
   const voiceState = vega.voice?.state;
   const hearing = voiceState === "listening" || voiceState === "transcribing";
+  const waveActive = busy || hearing || vega.orb === "speaking";
 
-  // Seed composer when requested from Skills or Command Palette
+  // Slash autocomplete detection
+  const slashMatches = useMemo(() => {
+    if (!draft.startsWith("/") || draft.includes(" ")) return [];
+    const q = draft.toLowerCase();
+    return SLASH_COMMANDS.filter((c) => c.title.startsWith(q));
+  }, [draft]);
+
+  useEffect(() => {
+    setSlashIndex(0);
+  }, [draft]);
+
   useEffect(() => {
     if (!vega.draftSeed) return;
     setDraft(vega.draftSeed.text);
@@ -184,28 +232,23 @@ function Conversation({
     }, 20);
   }, [vega.draftSeed]);
 
-  // Auto-grow textarea height up to 140px
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "0px";
-    el.style.height = `${Math.min(140, Math.max(40, el.scrollHeight))}px`;
+    el.style.height = `${Math.min(144, Math.max(38, el.scrollHeight))}px`;
   }, [draft]);
 
-  // Smart auto-scroll only when user hasn't scrolled up
   useEffect(() => {
     if (!pinned) return;
     const el = streamRef.current;
-    if (el) {
-      el.scrollTop = el.scrollHeight;
-    }
+    if (el) el.scrollTop = el.scrollHeight;
   }, [vega.messages, vega.approvals, pinned]);
 
   const handleScroll = () => {
     const el = streamRef.current;
     if (!el) return;
-    const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
-    setPinned(dist < 72);
+    setPinned(el.scrollHeight - el.scrollTop - el.clientHeight < 72);
   };
 
   const jumpToBottom = () => {
@@ -215,9 +258,36 @@ function Conversation({
     setPinned(true);
   };
 
+  const applySlash = (item: (typeof SLASH_COMMANDS)[number]) => {
+    if (item.cmd === "/voice") {
+      setDraft("");
+      onOpenVoiceHud();
+      return;
+    }
+    if (item.cmd === "/clear") {
+      setDraft("");
+      onRequestClear();
+      return;
+    }
+    setDraft(item.cmd);
+    textareaRef.current?.focus();
+  };
+
   const submit = () => {
-    if (!draft.trim() || !vega.connected || busy) return;
-    vega.send(draft);
+    const trimmed = draft.trim();
+    if (!trimmed) return;
+    if (trimmed === "/voice") {
+      setDraft("");
+      onOpenVoiceHud();
+      return;
+    }
+    if (trimmed === "/clear") {
+      setDraft("");
+      onRequestClear();
+      return;
+    }
+    if (!vega.connected || busy) return;
+    vega.send(trimmed);
     setDraft("");
     setPinned(true);
   };
@@ -239,10 +309,27 @@ function Conversation({
           title="Open Voice Focus HUD (⌥Space)"
         />
         <div className="convo-head-copy">
-          <strong>{title}</strong>
+          <div className="convo-title-row">
+            <strong>{title}</strong>
+            <Soundwave
+              active={waveActive}
+              tone={vega.orb === "deep" ? "ember" : vega.orb === "listening" ? "cyan" : "blue"}
+            />
+          </div>
           <span>{sub}</span>
         </div>
         <div className="convo-head-actions">
+          {vega.messages.length > 0 && (
+            <button
+              type="button"
+              className="icon-btn subtle sm"
+              onClick={onRequestClear}
+              title="Clear conversation"
+              aria-label="Clear conversation"
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
           {vega.orb === "speaking" ? (
             <button type="button" className="btn danger-soft" onClick={vega.stopSpeaking}>
               <Square size={13} /> Stop
@@ -262,60 +349,65 @@ function Conversation({
 
       <div className="stream-wrap">
         <div className="stream" ref={streamRef} onScroll={handleScroll} aria-live="polite">
-          {vega.messages.length === 0 ? (
-            <div className="empty-stage">
-              <LivingOrb state={vega.orb} size={92} interactive onClick={onOpenVoiceHud} />
-              <h3>What can I help with?</h3>
-              <p>Local-first on your Mac. Escalates to the cloud only when you need deep thinking.</p>
-              <div className="starter-grid">
-                {STARTER_PROMPTS.map((s) => (
-                  <button
-                    key={s.label}
-                    type="button"
-                    className="starter-chip"
-                    disabled={!vega.connected}
-                    onClick={() => {
-                      vega.send(s.prompt);
+          <div className="stream-inner">
+            {vega.messages.length === 0 ? (
+              <div className="empty-stage">
+                <LivingOrb state={vega.orb} size={108} interactive onClick={onOpenVoiceHud} />
+                <h3>What can I help with?</h3>
+                <p>Local-first on your Mac. Escalates to the cloud only when you need deep thinking.</p>
+                <div className="starter-grid">
+                  {STARTER_PROMPTS.map((s) => (
+                    <button
+                      key={s.label}
+                      type="button"
+                      className="starter-chip"
+                      disabled={!vega.connected}
+                      onClick={() => {
+                        vega.send(s.prompt);
+                        setPinned(true);
+                      }}
+                    >
+                      <div className="starter-top">
+                        <strong>{s.label}</strong>
+                        <span className="pill neutral">{s.tag}</span>
+                      </div>
+                      <span>{s.prompt}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              vega.messages.map((m, i) => {
+                let prevUserText: string | undefined;
+                for (let j = i - 1; j >= 0; j--) {
+                  if (vega.messages[j].role === "user") {
+                    prevUserText = vega.messages[j].text.replace(/^\/(local|think)\s+/i, "");
+                    break;
+                  }
+                }
+                return (
+                  <MessageRow
+                    key={m.id}
+                    m={m}
+                    prevUserText={prevUserText}
+                    canRetry={vega.connected && !busy}
+                    onRetryCloud={(prompt) => {
+                      vega.send(prompt, "cloud");
                       setPinned(true);
                     }}
-                  >
-                    <strong>{s.label}</strong>
-                    <span>{s.prompt}</span>
-                  </button>
+                  />
+                );
+              })
+            )}
+
+            {vega.approvals.length > 0 && (
+              <div className="inline-approvals">
+                {vega.approvals.map((a) => (
+                  <ApprovalCard key={a.id} approval={a} onAnswer={vega.answer} />
                 ))}
               </div>
-            </div>
-          ) : (
-            vega.messages.map((m, i) => {
-              let prevUserText: string | undefined;
-              for (let j = i - 1; j >= 0; j--) {
-                if (vega.messages[j].role === "user") {
-                  prevUserText = vega.messages[j].text.replace(/^\/(local|think)\s+/i, "");
-                  break;
-                }
-              }
-              return (
-                <MessageRow
-                  key={m.id}
-                  m={m}
-                  prevUserText={prevUserText}
-                  canRetry={vega.connected && !busy}
-                  onRetryCloud={(prompt) => {
-                    vega.send(prompt, "cloud");
-                    setPinned(true);
-                  }}
-                />
-              );
-            })
-          )}
-
-          {vega.approvals.length > 0 && (
-            <div className="inline-approvals">
-              {vega.approvals.map((a) => (
-                <ApprovalCard key={a.id} approval={a} onAnswer={vega.answer} />
-              ))}
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         {!pinned && vega.messages.length > 0 && (
@@ -325,99 +417,149 @@ function Conversation({
         )}
       </div>
 
-      <form
-        className={`composer mode-${vega.routeMode}`}
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <div className="composer-top">
-          <label htmlFor="ask" className="sr-only">
-            Ask VEGA
-          </label>
-          <textarea
-            id="ask"
-            ref={textareaRef}
-            rows={1}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                submit();
+      <div className="composer-wrap">
+        {slashMatches.length > 0 && (
+          <div className="slash-menu" role="listbox" aria-label="Slash commands">
+            {slashMatches.map((item, idx) => (
+              <button
+                key={item.title}
+                type="button"
+                role="option"
+                aria-selected={idx === slashIndex}
+                className={`slash-item ${idx === slashIndex ? "active" : ""}`}
+                onMouseEnter={() => setSlashIndex(idx)}
+                onClick={() => applySlash(item)}
+              >
+                <span className={`mono slash-cmd tone-${item.tone}`}>{item.title}</span>
+                <span className="slash-desc">{item.desc}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <form
+          className={`composer mode-${vega.routeMode}`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
+          }}
+        >
+          <div className="composer-top">
+            <label htmlFor="ask" className="sr-only">
+              Ask VEGA
+            </label>
+            <textarea
+              id="ask"
+              ref={textareaRef}
+              rows={1}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (slashMatches.length > 0) {
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    setSlashIndex((i) => (i + 1) % slashMatches.length);
+                    return;
+                  }
+                  if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    setSlashIndex((i) => (i - 1 + slashMatches.length) % slashMatches.length);
+                    return;
+                  }
+                  if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+                    e.preventDefault();
+                    applySlash(slashMatches[slashIndex]);
+                    return;
+                  }
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    setDraft("");
+                    return;
+                  }
+                }
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  submit();
+                }
+              }}
+              placeholder={
+                !vega.connected
+                  ? "Waiting for VEGA Core…"
+                  : vega.routeMode === "cloud"
+                    ? "Ask the cloud brain anything… (type / for commands)"
+                    : vega.routeMode === "local"
+                      ? "Ask local Qwen privately… (type / for commands)"
+                      : "Ask VEGA anything… (type / for commands, ⌘K for palette)"
               }
-            }}
-            placeholder={
-              !vega.connected
-                ? "Waiting for VEGA Core…"
-                : vega.routeMode === "cloud"
-                  ? "Ask the cloud brain anything… (Enter to send, Shift+Enter for newline)"
-                  : vega.routeMode === "local"
-                    ? "Ask local Qwen privately… (Enter to send, Shift+Enter for newline)"
-                    : "Ask anything… (Enter to send, Shift+Enter for newline)"
-            }
-            disabled={!vega.connected}
-          />
-        </div>
-
-        <div className="composer-bar">
-          <div className="mode-seg" role="group" aria-label="Brain routing mode">
-            {modes.map((m) => {
-              const IconComp = m.icon;
-              const active = vega.routeMode === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  className={`mode-btn ${active ? `active ${m.id}` : ""}`}
-                  onClick={() => vega.setRouteMode(m.id)}
-                  title={m.hint}
-                  aria-pressed={active}
-                >
-                  <IconComp size={13} />
-                  {m.label}
-                </button>
-              );
-            })}
+              disabled={!vega.connected}
+            />
           </div>
 
-          <div className="composer-actions">
-            <button
-              type="button"
-              className={`icon-btn ${hearing ? "hot" : ""}`}
-              onClick={vega.listen}
-              aria-label={hearing ? "Listening" : "Speak to VEGA"}
-              title="Push to talk"
-              disabled={!vega.connected || !vega.voice}
-            >
-              <Mic size={17} />
-            </button>
-            <button
-              type="submit"
-              className={`icon-btn primary ${vega.routeMode === "cloud" ? "ember-primary" : ""}`}
-              aria-label="Send"
-              disabled={!vega.connected || busy || !draft.trim()}
-            >
-              <ArrowUp size={18} />
-            </button>
+          <div className="composer-bar">
+            <div className="mode-seg" role="group" aria-label="Brain routing mode">
+              {modes.map((m) => {
+                const IconComp = m.icon;
+                const active = vega.routeMode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`mode-btn ${active ? `active ${m.id}` : ""}`}
+                    onClick={() => vega.setRouteMode(m.id)}
+                    title={m.hint}
+                    aria-pressed={active}
+                  >
+                    <IconComp size={13} />
+                    {m.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="composer-actions">
+              <button
+                type="button"
+                className={`icon-btn ${hearing ? "hot" : ""}`}
+                onClick={vega.listen}
+                aria-label={hearing ? "Listening" : "Speak to VEGA"}
+                title="Push to talk"
+                disabled={!vega.connected || !vega.voice}
+              >
+                <Mic size={17} />
+              </button>
+              <button
+                type="submit"
+                className={`icon-btn primary ${vega.routeMode === "cloud" ? "ember-primary" : ""}`}
+                aria-label="Send"
+                disabled={!vega.connected || busy || !draft.trim()}
+              >
+                <ArrowUp size={18} />
+              </button>
+            </div>
           </div>
-        </div>
-      </form>
+        </form>
+      </div>
     </section>
   );
 }
 
-function Activity({ vega }: { vega: Vega }) {
+function Activity({ vega, onOpenVoiceHud }: { vega: Vega; onOpenVoiceHud: () => void }) {
   const live = vega.messages.findLast((m) => m.role === "assistant" && m.streaming);
-  const runningTool = live?.tools.findLast((t) => t.result === undefined);
+  const busy = vega.orb === "thinking" || vega.orb === "deep";
+
+  const quickActions = [
+    { label: "Vitals", icon: Cpu, run: () => vega.send("Check my Mac CPU, memory, disk, and battery status.", "local") },
+    { label: "Notes", icon: ListTodo, run: () => vega.send("List my open notes.", "local") },
+    { label: "Vol 50%", icon: Volume2, run: () => vega.send("Set my Mac volume to 50%", "local") },
+    { label: "Voice", icon: Radio, run: onOpenVoiceHud },
+  ];
 
   return (
     <section className="card activity-card" aria-label="Live activity">
       <div className="card-head">
         <h2 className="row-title">
           <ActivityIcon size={15} className="blue-text" />
-          Live activity
+          Command deck
         </h2>
         <span className={`pill ${live?.route === "cloud" ? "" : live ? "blue" : "neutral"}`}>
           {live ? live.route ?? "routing" : vega.connected ? "standby" : "offline"}
@@ -426,7 +568,7 @@ function Activity({ vega }: { vega: Vega }) {
 
       {vega.voice?.state === "error" && (
         <div className="err-box">
-          Voice error: {vega.voice.error}. Check microphone access in System Settings → Privacy &amp; Security → Microphone.
+          Voice error: {vega.voice.error}. Grant Microphone access in System Settings → Privacy &amp; Security.
         </div>
       )}
 
@@ -451,17 +593,23 @@ function Activity({ vega }: { vega: Vega }) {
           ))}
         </ol>
       ) : (
-        !vega.approvals.length && (
-          <p className="empty">
-            {runningTool
-              ? `Running ${runningTool.name.replaceAll("_", " ")}…`
-              : live
-                ? live.route === "cloud"
-                  ? "Streaming deep response from cloud brain…"
-                  : "Local brain is formulating a reply…"
-                : "Standing by. Tools and approvals stream here in real time."}
-          </p>
-        )
+        <div className="quick-dock" aria-label="Quick actions">
+          {quickActions.map((qa) => {
+            const IconComp = qa.icon;
+            return (
+              <button
+                key={qa.label}
+                type="button"
+                className="quick-btn"
+                disabled={qa.label !== "Voice" && (!vega.connected || busy)}
+                onClick={qa.run}
+              >
+                <IconComp size={14} />
+                <span>{qa.label}</span>
+              </button>
+            );
+          })}
+        </div>
       )}
     </section>
   );
@@ -481,6 +629,7 @@ function SystemCard() {
 
   const memPct = s ? (100 * s.memory.used) / s.memory.total : 0;
   const diskPct = s ? 100 - (100 * s.disk.free) / s.disk.total : 0;
+  const battCells = s?.battery ? Math.round(s.battery.percent / 10) : 0;
 
   return (
     <section className="card sys-card" aria-label="This Mac">
@@ -489,7 +638,9 @@ function SystemCard() {
           <Cpu size={15} className="blue-text" />
           This Mac
         </h2>
-        <span className="label">LIVE 4S</span>
+        <span className="live-dot-label mono">
+          <i /> LIVE
+        </span>
       </div>
 
       {!s ? (
@@ -500,19 +651,23 @@ function SystemCard() {
       ) : (
         <div className="telemetry-grid">
           <div className="telemetry-box">
-            <div className="meter-top">
-              <span>CPU</span>
-              <span className={`mono ${s.cpu > 85 ? "ember-text" : ""}`}>{Math.round(s.cpu)}%</span>
+            <div className="tel-head">
+              <span className="label">CPU</span>
+              <strong className={`tel-big mono ${s.cpu > 85 ? "ember-text" : ""}`}>
+                {Math.round(s.cpu)}
+                <small>%</small>
+              </strong>
             </div>
             <Sparkline data={cpuHist} warn={s.cpu > 85} />
           </div>
 
           <div className="telemetry-box">
-            <div className="meter-top">
-              <span>Memory</span>
-              <span className={`mono ${memPct > 85 ? "ember-text" : ""}`}>
-                {(s.memory.used / GB).toFixed(1)}/{Math.round(s.memory.total / GB)}G
-              </span>
+            <div className="tel-head">
+              <span className="label">RAM</span>
+              <strong className={`tel-big mono ${memPct > 85 ? "ember-text" : ""}`}>
+                {(s.memory.used / GB).toFixed(1)}
+                <small>/{Math.round(s.memory.total / GB)}G</small>
+              </strong>
             </div>
             <Sparkline data={memHist} warn={memPct > 85} />
           </div>
@@ -528,8 +683,13 @@ function SystemCard() {
                   {Math.round(s.battery.percent)}%{s.battery.plugged ? " · AC" : ""}
                 </span>
               </div>
-              <div className={`bar ${s.battery.percent < 20 && !s.battery.plugged ? "warn" : ""}`}>
-                <div style={{ width: `${Math.min(100, Math.max(0, s.battery.percent))}%` }} />
+              <div className="seg-battery" aria-hidden="true">
+                {Array.from({ length: 10 }, (_, idx) => (
+                  <span
+                    key={idx}
+                    className={`${idx < battCells ? "filled" : ""} ${s.battery!.percent < 20 && !s.battery!.plugged ? "warn" : ""}`}
+                  />
+                ))}
               </div>
             </div>
           )}
@@ -576,32 +736,28 @@ function RoutingCard({ messages, status }: { messages: ChatMessage[]; status: Ve
         <span className="label">{total} replies</span>
       </div>
 
-      {total === 0 ? (
-        <p className="empty">No replies yet today. Local model runs free &amp; private by default.</p>
-      ) : (
-        <>
-          <div className="privacy-callout">
-            <Zap size={13} className="blue-text" />
+      <div className="routing-body">
+        <DonutRing localPct={localPct} size={58} />
+        <div className="routing-stats">
+          <div className="routing-headline">
+            <Zap size={12} className="blue-text" />
             <span>
-              <strong>{localPct}% private &amp; free</strong> on {status?.local_model ?? "local model"}
+              <strong>{localPct}%</strong> private &amp; free
             </span>
           </div>
-          <div className="split">
-            {local > 0 && <div style={{ flex: local, background: "var(--blue)" }} title={`Local: ${local}`} />}
-            {cloud > 0 && <div style={{ flex: cloud, background: "var(--ember)" }} title={`Cloud: ${cloud}`} />}
-          </div>
+          <div className="routing-model mono">{status?.local_model ?? "local model"}</div>
           <div className="routing-legend">
             <span className="row">
               <span className="dot" />
-              Local · {local}
+              Local {local}
             </span>
             <span className="row">
               <span className="dot ember" />
-              Cloud · {cloud}
+              Cloud {cloud}
             </span>
           </div>
-        </>
-      )}
+        </div>
+      </div>
     </section>
   );
 }
@@ -610,10 +766,12 @@ export function Home({
   vega,
   onOpenVoiceHud,
   onOpenPalette,
+  onRequestClear,
 }: {
   vega: Vega;
   onOpenVoiceHud: () => void;
   onOpenPalette: () => void;
+  onRequestClear: () => void;
 }) {
   const { toast } = useToast();
   const [clock, setClock] = useState(() => new Date());
@@ -623,7 +781,6 @@ export function Home({
     return () => window.clearInterval(t);
   }, []);
 
-  // Re-fetch notes widget when a note tool finishes
   const noteRefreshKey = useMemo(() => {
     let count = 0;
     for (const m of vega.messages) {
@@ -658,8 +815,8 @@ export function Home({
           </h1>
         </div>
         <div className="chips">
-          <span className="chip">
-            <span className={`dot ${vega.connected ? "" : "off"}`} />
+          <span className="chip status-chip">
+            <span className={`dot ${vega.connected ? "pulse-dot" : "off"}`} />
             {vega.connected ? "All systems nominal" : "Core offline"}
           </span>
           {vega.voice && (
@@ -687,9 +844,13 @@ export function Home({
       </header>
 
       <div className="cockpit-grid">
-        <Conversation vega={vega} onOpenVoiceHud={onOpenVoiceHud} />
+        <Conversation
+          vega={vega}
+          onOpenVoiceHud={onOpenVoiceHud}
+          onRequestClear={onRequestClear}
+        />
         <aside className="side-col" aria-label="Telemetry and tools">
-          <Activity vega={vega} />
+          <Activity vega={vega} onOpenVoiceHud={onOpenVoiceHud} />
           <SystemCard />
           <NotesWidget refreshKey={noteRefreshKey} />
           <RoutingCard messages={vega.messages} status={vega.status} />

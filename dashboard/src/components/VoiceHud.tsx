@@ -15,10 +15,15 @@ export function VoiceHud({ open, onClose, vega }: { open: boolean; onClose: () =
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
+      else if (e.code === "Space" && !e.altKey && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        if (vega.orb === "speaking") vega.stopSpeaking();
+        else if (vega.connected && vega.voice) vega.listen();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, onClose, vega]);
 
   if (!open) return null;
 
@@ -141,7 +146,7 @@ export function VoiceHud({ open, onClose, vega }: { open: boolean; onClose: () =
           )}
         </div>
         <p className="voice-hud-hint">
-          Press <kbd>Esc</kbd> to return · <kbd>⌥ Space</kbd> toggles Voice HUD anytime
+          Press <kbd>Space</kbd> to talk / interrupt · <kbd>Esc</kbd> to return · <kbd>⌥ Space</kbd> toggles HUD
         </p>
       </div>
     </div>
