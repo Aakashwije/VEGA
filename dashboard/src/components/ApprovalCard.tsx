@@ -13,7 +13,7 @@ export function ApprovalCard({
   compact?: boolean;
 }) {
   const { toast } = useToast();
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {

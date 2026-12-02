@@ -114,7 +114,8 @@ export function useVega() {
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [voice, setVoice] = useState<VoiceStatus | null>(null);
   const [routeMode, setRouteMode] = useState<RouteMode>("auto");
-  const [draftSeed, setDraftSeed] = useState<{ text: string; id: number } | null>(null);
+  const [draft, setDraft] = useState("");
+  const [focusSeq, setFocusSeq] = useState(0);
   const ws = useRef<WebSocket | null>(null);
 
   // Mutate the assistant message currently being streamed (or start one).
@@ -277,7 +278,8 @@ export function useVega() {
   );
 
   const seedPrompt = useCallback((text: string) => {
-    setDraftSeed({ text, id: Date.now() });
+    setDraft(text);
+    setFocusSeq((n) => n + 1);
     if (location.hash !== "#/home") {
       location.hash = "#/home";
     }
@@ -298,7 +300,9 @@ export function useVega() {
     voice,
     routeMode,
     setRouteMode,
-    draftSeed,
+    draft,
+    setDraft,
+    focusSeq,
     seedPrompt,
     send,
     answer,

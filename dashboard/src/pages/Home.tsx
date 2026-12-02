@@ -28,7 +28,7 @@ import { LivingOrb, Soundwave, VegaAvatar } from "../components/Orb";
 import { useToast } from "../components/Overlays";
 import { DonutRing, Sparkline } from "../components/Sparkline";
 import { ToolTraceList } from "../components/ToolTrace";
-import { usePoll, type ChatMessage, type RouteMode, type Vega } from "../vega";
+import { api, type ChatMessage, type RouteMode, type Vega } from "../vega";
 
 interface SystemInfo {
   cpu: number;
@@ -197,7 +197,7 @@ function Conversation({
   onOpenVoiceHud: () => void;
   onRequestClear: () => void;
 }) {
-  const [draft, setDraft] = useState("");
+  const { draft, setDraft } = vega;
   const [pinned, setPinned] = useState(true);
   const [slashIndex, setSlashIndex] = useState(0);
   const streamRef = useRef<HTMLDivElement>(null);
@@ -217,20 +217,16 @@ function Conversation({
   }, [draft]);
 
   useEffect(() => {
-    setSlashIndex(0);
-  }, [draft]);
-
-  useEffect(() => {
-    if (!vega.draftSeed) return;
-    setDraft(vega.draftSeed.text);
-    window.setTimeout(() => {
+    if (!vega.focusSeq) return;
+    const t = window.setTimeout(() => {
       const el = textareaRef.current;
       if (el) {
         el.focus();
         el.setSelectionRange(el.value.length, el.value.length);
       }
     }, 20);
-  }, [vega.draftSeed]);
+    return () => window.clearTimeout(t);
+  }, [vega.focusSeq]);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -453,7 +449,10 @@ function Conversation({
               ref={textareaRef}
               rows={1}
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                setSlashIndex(0);
+              }}
               onKeyDown={(e) => {
                 if (slashMatches.length > 0) {
                   if (e.key === "ArrowDown") {
@@ -616,16 +615,30 @@ function Activity({ vega, onOpenVoiceHud }: { vega: Vega; onOpenVoiceHud: () => 
 }
 
 function SystemCard() {
-  const s = usePoll<SystemInfo>("/api/system", 4000);
+  const [s, setS] = useState<SystemInfo | null>(null);
   const [cpuHist, setCpuHist] = useState<number[]>([]);
   const [memHist, setMemHist] = useState<number[]>([]);
 
   useEffect(() => {
-    if (!s) return;
-    setCpuHist((prev) => [...prev.slice(-39), s.cpu]);
-    const memPct = (100 * s.memory.used) / s.memory.total;
-    setMemHist((prev) => [...prev.slice(-39), memPct]);
-  }, [s]);
+    let alive = true;
+    const load = () => {
+      api<SystemInfo>("/api/system")
+        .then((next) => {
+          if (!alive) return;
+          setS(next);
+          setCpuHist((prev) => [...prev.slice(-39), next.cpu]);
+          const memVal = (100 * next.memory.used) / next.memory.total;
+          setMemHist((prev) => [...prev.slice(-39), memVal]);
+        })
+        .catch(() => {});
+    };
+    load();
+    const t = window.setInterval(load, 4000);
+    return () => {
+      alive = false;
+      window.clearInterval(t);
+    };
+  }, []);
 
   const memPct = s ? (100 * s.memory.used) / s.memory.total : 0;
   const diskPct = s ? 100 - (100 * s.disk.free) / s.disk.total : 0;

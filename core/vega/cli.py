@@ -68,7 +68,7 @@ def main() -> None:
                 elif t == "tool_call":
                     console.print(f"\n  [dim]↳ {ev['name']}({ev['args']})[/]", end="")
                 elif t == "tool_result":
-                    console.print(f" [dim]✓[/]\n[bold]VEGA ›[/] ", end="")
+                    console.print(" [dim]✓[/]\n[bold]VEGA ›[/] ", end="")
                 elif t == "segment":
                     console.print()
                 elif t == "error":

@@ -24,6 +24,10 @@ interface PaletteItem {
   run: () => void;
 }
 
+function navigateHash(hash: string) {
+  window.location.hash = hash;
+}
+
 export function CommandPalette({
   open,
   onClose,
@@ -37,6 +41,28 @@ export function CommandPalette({
   onOpenVoiceHud: () => void;
   onRequestClear: () => void;
 }) {
+  if (!open) return null;
+  return (
+    <CommandPaletteDialog
+      onClose={onClose}
+      vega={vega}
+      onOpenVoiceHud={onOpenVoiceHud}
+      onRequestClear={onRequestClear}
+    />
+  );
+}
+
+function CommandPaletteDialog({
+  onClose,
+  vega,
+  onOpenVoiceHud,
+  onRequestClear,
+}: {
+  onClose: () => void;
+  vega: Vega;
+  onOpenVoiceHud: () => void;
+  onRequestClear: () => void;
+}) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [facts, setFacts] = useState<FactItem[]>([]);
@@ -44,17 +70,15 @@ export function CommandPalette({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!open) return;
-    setQuery("");
-    setActive(0);
-    window.setTimeout(() => inputRef.current?.focus(), 10);
+    const t = window.setTimeout(() => inputRef.current?.focus(), 10);
     api<FactItem[]>("/api/facts").then(setFacts).catch(() => {});
     api<NoteItem[]>("/api/notes").then(setNotes).catch(() => {});
-  }, [open]);
+    return () => window.clearTimeout(t);
+  }, []);
 
   const items = useMemo<PaletteItem[]>(() => {
     const go = (hash: string) => {
-      location.hash = hash;
+      navigateHash(hash);
       onClose();
     };
 
@@ -193,11 +217,6 @@ export function CommandPalette({
   }, [items, query]);
 
   useEffect(() => {
-    setActive(0);
-  }, [query]);
-
-  useEffect(() => {
-    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -215,9 +234,7 @@ export function CommandPalette({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, filtered, active, onClose]);
-
-  if (!open) return null;
+  }, [filtered, active, onClose]);
 
   return (
     <div className="palette-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="Command palette">
@@ -227,7 +244,10 @@ export function CommandPalette({
           <input
             ref={inputRef}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActive(0);
+            }}
             placeholder="Jump to page, toggle voice, search memory…"
             aria-label="Command search"
           />
