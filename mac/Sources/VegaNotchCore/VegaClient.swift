@@ -21,6 +21,7 @@ public final class VegaClient {
     public var messages: [ChatMessage] = []
     public var approvals: [ApprovalRequest] = []
     public var vitals: SystemVitals?
+    public var media: MediaSnapshot?
     public var routeMode: RouteMode = .auto
 
     /// Effective orb state: voice activity takes precedence over brain state.
@@ -126,6 +127,17 @@ public final class VegaClient {
     public func setWake(_ enabled: Bool) {
         let body = try? JSONEncoder().encode(WakePayload(enabled: enabled))
         postVoice(path: "/api/voice/wake", body: body)
+    }
+
+    public func toggleMute() {
+        let nextMuted = !(media?.audio.muted ?? false)
+        let body = try? JSONEncoder().encode(AudioPayload(muted: nextMuted, volume: nil, delta: nil))
+        postMedia(path: "/api/media/audio", body: body, fallbackPrompt: nextMuted ? "Mute my Mac" : "Unmute my Mac")
+    }
+
+    public func spotifyAction(_ action: String) {
+        let body = try? JSONEncoder().encode(SpotifyPayload(action: action, query: nil))
+        postMedia(path: "/api/media/spotify", body: body, fallbackPrompt: "Spotify \(action)")
     }
 
     public func clearMessages() {
@@ -332,13 +344,43 @@ public final class VegaClient {
     }
 
     private func fetchVitals() async {
-        guard let url = endpointURL(path: "/api/system") else { return }
-        guard let (data, response) = try? await session.data(from: url),
-              let http = response as? HTTPURLResponse,
-              (200..<300).contains(http.statusCode),
-              let decoded = try? JSONDecoder().decode(SystemVitals.self, from: data)
-        else { return }
-        vitals = decoded
+        if let url = endpointURL(path: "/api/system"),
+           let (data, response) = try? await session.data(from: url),
+           let http = response as? HTTPURLResponse,
+           (200..<300).contains(http.statusCode),
+           let decoded = try? JSONDecoder().decode(SystemVitals.self, from: data)
+        {
+            vitals = decoded
+        }
+
+        if let murl = endpointURL(path: "/api/media"),
+           let (mdata, mresp) = try? await session.data(from: murl),
+           let mhttp = mresp as? HTTPURLResponse,
+           (200..<300).contains(mhttp.statusCode),
+           let decodedMedia = try? JSONDecoder().decode(MediaSnapshot.self, from: mdata)
+        {
+            media = decodedMedia
+        }
+    }
+
+    private func postMedia(path: String, body: Data?, fallbackPrompt: String) {
+        guard let url = endpointURL(path: path) else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = body
+        let session = self.session
+        Task { [weak self] in
+            guard let (data, response) = try? await session.data(for: req),
+                  let http = response as? HTTPURLResponse,
+                  (200..<300).contains(http.statusCode),
+                  let decoded = try? JSONDecoder().decode(MediaSnapshot.self, from: data)
+            else {
+                self?.send(fallbackPrompt, overrideMode: .local)
+                return
+            }
+            self?.media = decoded
+        }
     }
 
     private func postVoice(path: String, body: Data? = nil) {
@@ -393,6 +435,17 @@ private struct WSApprovalPayload: Encodable, Sendable {
 
 private struct WakePayload: Encodable, Sendable {
     let enabled: Bool
+}
+
+private struct AudioPayload: Encodable, Sendable {
+    let muted: Bool?
+    let volume: Int?
+    let delta: Int?
+}
+
+private struct SpotifyPayload: Encodable, Sendable {
+    let action: String?
+    let query: String?
 }
 
 private struct StoredMessage: Decodable, Sendable {

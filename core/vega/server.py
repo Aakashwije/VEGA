@@ -17,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from . import mac_control
 from .brain import Brain
 from .config import ROOT, load_config
 from .voice import VoiceLoop
@@ -187,6 +188,17 @@ class WakeIn(BaseModel):
     enabled: bool
 
 
+class AudioIn(BaseModel):
+    muted: bool | None = None
+    volume: int | None = None
+    delta: int | None = None
+
+
+class SpotifyIn(BaseModel):
+    action: str | None = None
+    query: str | None = None
+
+
 @app.get("/api/status")
 def status():
     return {**brain.status(), "state": hub.state, "clients": len(hub.clients)}
@@ -302,6 +314,35 @@ def voice_stop():
     """Stop talking now."""
     voice.stop_speaking()
     return voice.status()
+
+
+@app.get("/api/media")
+def media_status():
+    """Live Mac audio, Spotify playback, and active timer snapshot."""
+    return mac_control.media_snapshot()
+
+
+@app.post("/api/media/audio")
+def media_audio(body: AudioIn):
+    msg = ""
+    if body.muted is not None:
+        msg = mac_control.set_mute(body.muted)
+    elif body.volume is not None:
+        msg = mac_control.set_volume(body.volume)
+    elif body.delta is not None:
+        msg = mac_control.adjust_volume(body.delta)
+    return {"message": msg, **mac_control.media_snapshot()}
+
+
+@app.post("/api/media/spotify")
+def media_spotify(body: SpotifyIn):
+    if body.query:
+        msg = mac_control.spotify_play(body.query)
+    elif body.action:
+        msg = mac_control.spotify_control(body.action)
+    else:
+        raise HTTPException(400, "Provide action or query")
+    return {"message": msg, **mac_control.media_snapshot()}
 
 
 # Built dashboard, served from the same origin when present.

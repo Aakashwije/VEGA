@@ -3,7 +3,7 @@ import { Lock, Play, Search, Sparkles } from "lucide-react";
 import { toolIcon } from "../components/ToolTrace";
 import { api, type ToolSpec, type Vega } from "../vega";
 
-type SkillCategory = "Mac Control" | "Memory & Notes" | "Execution" | "Cloud Intelligence";
+type SkillCategory = "Audio & Media" | "Mac Control" | "Memory & Notes" | "Execution" | "Cloud Intelligence";
 
 interface SkillMeta {
   category: SkillCategory;
@@ -12,6 +12,31 @@ interface SkillMeta {
 }
 
 const SKILL_META: Record<string, SkillMeta> = {
+  set_mute: {
+    category: "Audio & Media",
+    example: "Mute my Mac",
+    fallbackParams: { muted: { type: "boolean", description: "true to mute, false to unmute" } },
+  },
+  set_volume: {
+    category: "Audio & Media",
+    example: "Set my Mac volume to 40%",
+    fallbackParams: { level: { type: "integer", description: "Volume 0–100" } },
+  },
+  adjust_volume: {
+    category: "Audio & Media",
+    example: "Turn the volume up by 15%",
+    fallbackParams: { delta: { type: "integer", description: "Relative volume change" } },
+  },
+  spotify_control: {
+    category: "Audio & Media",
+    example: "Pause Spotify",
+    fallbackParams: { action: { type: "string", description: "play, pause, toggle, next, previous, status" } },
+  },
+  spotify_play: {
+    category: "Audio & Media",
+    example: "Play Blinding Lights on Spotify",
+    fallbackParams: { query: { type: "string", description: "Song, artist, or Spotify link" } },
+  },
   get_datetime: { category: "Mac Control", example: "What date and time is it right now?" },
   system_status: { category: "Mac Control", example: "Check my Mac CPU, memory, disk, and battery." },
   open_app: {
@@ -19,15 +44,45 @@ const SKILL_META: Record<string, SkillMeta> = {
     example: "Open Spotify",
     fallbackParams: { name: { type: "string", description: "macOS app name" } },
   },
+  quit_app: {
+    category: "Mac Control",
+    example: "Quit Slack",
+    fallbackParams: { name: { type: "string", description: "Running app name" } },
+  },
   open_url: {
     category: "Mac Control",
     example: "Open https://github.com in my browser",
     fallbackParams: { url: { type: "string", description: "Website URL" } },
   },
-  set_volume: {
+  set_dark_mode: {
     category: "Mac Control",
-    example: "Set my Mac volume to 40%",
-    fallbackParams: { level: { type: "integer", description: "Volume 0–100" } },
+    example: "Switch my Mac to Dark Mode",
+    fallbackParams: { enabled: { type: "boolean", description: "true for dark, false for light" } },
+  },
+  get_clipboard: { category: "Mac Control", example: "What is on my clipboard right now?" },
+  set_clipboard: {
+    category: "Mac Control",
+    example: "Copy 'hello from VEGA' to my clipboard",
+    fallbackParams: { text: { type: "string", description: "Text to copy" } },
+  },
+  take_screenshot: { category: "Mac Control", example: "Take a screenshot and save it to Desktop" },
+  lock_screen: { category: "Mac Control", example: "Lock my Mac screen" },
+  set_timer: {
+    category: "Memory & Notes",
+    example: "Set a 5 minute timer for coffee",
+    fallbackParams: {
+      minutes: { type: "number", description: "Duration in minutes" },
+      label: { type: "string", description: "Timer label" },
+    },
+  },
+  list_timers: { category: "Memory & Notes", example: "Show my active timers" },
+  add_reminder: {
+    category: "Memory & Notes",
+    example: "Remind me in 30 minutes to check the deployment",
+    fallbackParams: {
+      title: { type: "string", description: "Reminder title" },
+      due_minutes: { type: "integer", description: "Minutes from now" },
+    },
   },
   remember: {
     category: "Memory & Notes",
@@ -57,7 +112,13 @@ const SKILL_META: Record<string, SkillMeta> = {
   },
 };
 
-const ORDER: SkillCategory[] = ["Mac Control", "Memory & Notes", "Execution", "Cloud Intelligence"];
+const ORDER: SkillCategory[] = [
+  "Audio & Media",
+  "Mac Control",
+  "Memory & Notes",
+  "Execution",
+  "Cloud Intelligence",
+];
 
 export function Skills({ vega }: { vega: Vega }) {
   const [tools, setTools] = useState<ToolSpec[] | null>(null);

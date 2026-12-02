@@ -1,12 +1,14 @@
 """VEGA's toolbox: things the local brain can do on this Mac."""
 
 import datetime
+import shutil
 import subprocess
 from dataclasses import dataclass
 from typing import Any, Callable
 
 import psutil
 
+from . import mac_control
 from .memory import Memory
 
 # confirm(tool_name, human_readable_action) -> approved?
@@ -113,16 +115,84 @@ class Toolbox:
         @self.add("set_volume", "Set the Mac's output volume.",
                   {"level": ("integer", "Volume from 0 (mute) to 100")})
         def set_volume(level):
-            level = max(0, min(100, int(level)))
-            _run(["osascript", "-e", f"set volume output volume {level}"])
-            return f"Volume set to {level}%."
+            return mac_control.set_volume(level)
+
+        @self.add("set_mute", "Mute or unmute the Mac's audio while keeping the previous volume level.",
+                  {"muted": ("boolean", "true to mute, false to unmute")})
+        def set_mute(muted):
+            return mac_control.set_mute(bool(muted))
+
+        @self.add("adjust_volume", "Raise or lower the Mac's volume by a relative percentage.",
+                  {"delta": ("integer", "Positive to turn up (e.g. 15) or negative to turn down (e.g. -15)")})
+        def adjust_volume(delta):
+            return mac_control.adjust_volume(int(delta))
+
+        @self.add("spotify_control", "Control Spotify playback on this Mac (play, pause, toggle, next, previous, status).",
+                  {"action": ("string", "One of: play, pause, toggle, next, previous, status")})
+        def spotify_control(action):
+            return mac_control.spotify_control(action)
+
+        @self.add("spotify_play", "Play a song, artist, album, playlist, or Spotify URL/URI on Spotify.",
+                  {"query": ("string", "Song/artist search query or Spotify URL/URI")})
+        def spotify_play(query):
+            return mac_control.spotify_play(query)
+
+        @self.add("set_timer", "Set a countdown timer that alerts with a macOS notification and sound.",
+                  {"minutes": ("number", "Duration in minutes (e.g. 5 or 0.5 for 30 seconds)"),
+                   "label": ("string", "Short label for the timer, e.g. 'Coffee' or 'Stand up'")})
+        def set_timer(minutes, label="Timer"):
+            secs = max(1, int(round(float(minutes) * 60)))
+            info = mac_control.timers.add(secs, label)
+            return f"Timer #{info['id']} set for {minutes:g} min ({info['label']})."
+
+        @self.add("list_timers", "List active countdown timers and their remaining time.")
+        def list_timers():
+            active = mac_control.timers.list_active()
+            if not active:
+                return "No active timers."
+            return "\n".join(f"#{t['id']} {t['label']}: {t['remaining_seconds']}s left" for t in active)
+
+        @self.add("add_reminder", "Create a native Apple Reminder on this Mac.",
+                  {"title": ("string", "Reminder title"),
+                   "due_minutes": ("integer", "Optional minutes from now (0 for no due time)")})
+        def add_reminder(title, due_minutes=0):
+            due = int(due_minutes) if due_minutes and int(due_minutes) > 0 else None
+            return mac_control.add_reminder(title, due_minutes=due)
+
+        @self.add("quit_app", "Quit a running macOS application gracefully.",
+                  {"name": ("string", "Application name, e.g. 'Spotify', 'Slack', 'Safari'")})
+        def quit_app(name):
+            return mac_control.quit_app(name)
+
+        @self.add("set_dark_mode", "Switch macOS appearance between Dark Mode and Light Mode.",
+                  {"enabled": ("boolean", "true for Dark Mode, false for Light Mode")})
+        def set_dark_mode(enabled):
+            return mac_control.set_dark_mode(bool(enabled))
+
+        @self.add("get_clipboard", "Read the current text contents of the Mac clipboard.")
+        def get_clipboard():
+            return mac_control.get_clipboard()
+
+        @self.add("set_clipboard", "Copy text onto the Mac clipboard.",
+                  {"text": ("string", "Text to copy to clipboard")})
+        def set_clipboard(text):
+            return mac_control.set_clipboard(text)
+
+        @self.add("take_screenshot", "Capture a screenshot of this Mac and save it to Desktop.")
+        def take_screenshot():
+            return mac_control.take_screenshot()
+
+        @self.add("lock_screen", "Lock the Mac screen / sleep the display immediately.")
+        def lock_screen():
+            return mac_control.lock_screen()
 
         @self.add("run_shell", "Run a zsh shell command on this Mac and return its output. "
                   "Use only when no other tool fits.",
                   {"command": ("string", "The shell command to run")}, needs_confirm=True)
         def run_shell(command):
+            shell_bin = shutil.which("zsh") or "/bin/sh"
             r = subprocess.run(command, shell=True, capture_output=True, text=True,
-                               timeout=60, executable="/bin/zsh")
+                               timeout=60, executable=shell_bin)
             out = (r.stdout + r.stderr).strip() or "(no output)"
             return f"exit {r.returncode}\n{out[:4000]}"
 
