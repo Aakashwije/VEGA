@@ -24,19 +24,20 @@ import {
 } from "lucide-react";
 import type { ToolStep } from "../vega";
 
-export function toolIcon(name: string) {
+export function ToolIcon({ name, size = 14, className }: { name: string; size?: number; className?: string }) {
   switch (name) {
     case "run_shell":
-      return Terminal;
+      return <Terminal size={size} className={className} />;
     case "system_status":
-      return Cpu;
+      return <Cpu size={size} className={className} />;
     case "get_datetime":
-      return Clock;
+      return <Clock size={size} className={className} />;
     case "open_app":
     case "quit_app":
       return AppWindow;
+      return <AppWindow size={size} className={className} />;
     case "open_url":
-      return Globe;
+      return <Globe size={size} className={className} />;
     case "set_volume":
     case "adjust_volume":
       return Volume2;
@@ -59,16 +60,17 @@ export function toolIcon(name: string) {
       return Camera;
     case "lock_screen":
       return Lock;
+      return <Volume2 size={size} className={className} />;
     case "remember":
-      return Brain;
+      return <Brain size={size} className={className} />;
     case "add_note":
     case "list_notes":
     case "complete_note":
-      return ListTodo;
+      return <ListTodo size={size} className={className} />;
     case "escalate_to_expert":
-      return Sparkles;
+      return <Sparkles size={size} className={className} />;
     default:
-      return Wrench;
+      return <Wrench size={size} className={className} />;
   }
 }
 
@@ -91,7 +93,6 @@ export function ToolTraceList({ tools }: { tools: ToolStep[] }) {
 
 function ToolTraceItem({ tool }: { tool: ToolStep }) {
   const [open, setOpen] = useState(tool.name === "run_shell");
-  const IconComp = toolIcon(tool.name);
   const done = tool.result !== undefined;
   const dur = formatDuration(tool);
   const argEntries = Object.entries(tool.args ?? {});
@@ -106,7 +107,7 @@ function ToolTraceItem({ tool }: { tool: ToolStep }) {
         <span className="trace-state">
           {done ? <Check size={12} className="blue-text" /> : <span className="spinner sm" />}
         </span>
-        <IconComp size={13} className="trace-ico" />
+        <ToolIcon name={tool.name} size={13} className="trace-ico" />
         <span className="trace-name">{tool.name.replaceAll("_", " ")}</span>
         {preview && !open && <span className="trace-preview mono">{preview}</span>}
         <span className="trace-right">

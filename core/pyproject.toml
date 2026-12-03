@@ -1,0 +1,28 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 115
+src = ["vega", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]
+ignore = [
+  "E501",  # line length managed pragmatically
+  "E701",  # compact one-line guards
+  "E702",  # compact semicolon statements
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+
+[tool.coverage.run]
+source = ["vega"]
+omit = ["vega/voice/*", "vega/cli.py", "vega/__main__.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true

@@ -355,7 +355,7 @@ def main():
     import uvicorn
 
     url = f"http://{cfg.host}:{cfg.port}"
-    print(f"\n  ✦ VEGA Core is running\n")
+    print("\n  ✦ VEGA Core is running\n")
     print(f"    Dashboard   {url}" + ("" if _dist.is_dir() else "  (not built: cd dashboard && npm run build)"))
     print(f"    Local       {cfg.local_model}")
     print(f"    Cloud       {brain.cloud.label if brain.cloud else 'off'}")

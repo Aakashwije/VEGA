@@ -1,0 +1,89 @@
+"""Integration tests for VEGA FastAPI REST & WebSocket endpoints."""
+
+import importlib
+import os
+import sys
+
+import pytest
+from fastapi.testclient import TestClient
+
+from conftest import install_voice_stub
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    install_voice_stub()
+    monkeypatch.setenv("VEGA_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("VEGA_CLOUD_PROVIDER", "none")
+    monkeypatch.setenv("VEGA_WAKE_WORD_ON_START", "off")
+
+    # Reload server with isolated temp data dir
+    sys.modules.pop("vega.server", None)
+    server = importlib.import_module("vega.server")
+    monkeypatch.setattr(server, "_safe_warm_up", lambda: None)
+
+    with TestClient(server.app) as c:
+        yield c
+
+    sys.modules.pop("vega.server", None)
+    assert os.path.isdir(tmp_path)
+
+
+def test_status_and_system_endpoints(client):
+    r = client.get("/api/status")
+    assert r.status_code == 200
+    body = r.json()
+    assert "local_model" in body and body["state"] == "idle"
+
+    sys_r = client.get("/api/system")
+    assert sys_r.status_code == 200
+    s = sys_r.json()
+    assert "cpu" in s and "memory" in s and "disk" in s
+
+
+def test_tools_include_params_schema(client):
+    r = client.get("/api/tools")
+    assert r.status_code == 200
+    tools = {t["name"]: t for t in r.json()}
+    assert "run_shell" in tools
+    assert tools["run_shell"]["needs_confirm"] is True
+    assert "command" in tools["run_shell"]["params"]
+
+
+def test_facts_crud(client):
+    r = client.post("/api/facts", json={"text": "Builds VEGA on Mac"})
+    assert r.status_code == 200
+    fid = r.json()["id"]
+
+    assert len(client.get("/api/facts").json()) == 1
+
+    r_patch = client.patch(f"/api/facts/{fid}", json={"text": "Builds VEGA with CI"})
+    assert r_patch.status_code == 200
+    assert client.get("/api/facts").json()[0]["text"] == "Builds VEGA with CI"
+
+    assert client.delete(f"/api/facts/{fid}").status_code == 200
+    assert client.delete(f"/api/facts/{fid}").status_code == 404
+
+
+def test_notes_crud(client):
+    r = client.post("/api/notes", json={"text": "Verify PR checks"})
+    assert r.status_code == 200
+    nid = r.json()["id"]
+
+    assert len(client.get("/api/notes").json()) == 1
+
+    assert client.patch(f"/api/notes/{nid}", json={"done": True}).status_code == 200
+    assert client.get("/api/notes").json() == []
+    assert len(client.get("/api/notes?include_done=true").json()) == 1
+
+    assert client.delete(f"/api/notes/{nid}").status_code == 200
+    assert client.delete(f"/api/notes/{nid}").status_code == 404
+
+
+def test_websocket_hello_handshake(client):
+    with client.websocket_connect("/ws") as ws:
+        hello = ws.receive_json()
+        assert hello["type"] == "hello"
+        assert hello["state"] == "idle"
+        voice = ws.receive_json()
+        assert voice["type"] == "voice"

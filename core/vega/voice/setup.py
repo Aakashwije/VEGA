@@ -14,10 +14,12 @@ KOKORO_URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/mode
 
 
 def _download(url: str, dest) -> None:
+    if not url.startswith("https://"):
+        raise ValueError(f"Refusing non-HTTPS download URL: {url}")
     tmp = dest.with_suffix(dest.suffix + ".part")
     # python.org builds of Python ship without CA certificates; use certifi's.
     ctx = ssl.create_default_context(cafile=certifi.where())
-    with urllib.request.urlopen(url, context=ctx) as r, open(tmp, "wb") as f:
+    with urllib.request.urlopen(url, context=ctx) as r, open(tmp, "wb") as f:  # nosec B310
         total = int(r.headers.get("Content-Length", 0))
         done = 0
         while chunk := r.read(1 << 16):
