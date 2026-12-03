@@ -254,3 +254,55 @@ public enum NotchPresentation: Equatable, Sendable {
     case expanded    // Full drop-down HUD with quick ask, live stream & controls
     case approval    // Priority pop-down when shell approval is waiting
 }
+
+public struct AudioSnapshot: Codable, Sendable, Equatable {
+    public let volume: Int
+    public let muted: Bool
+
+    public init(volume: Int, muted: Bool) {
+        self.volume = volume
+        self.muted = muted
+    }
+}
+
+public struct SpotifySnapshot: Codable, Sendable, Equatable {
+    public let running: Bool
+    public let playing: Bool
+    public let track: String
+    public let artist: String
+    public let album: String
+
+    public init(running: Bool, playing: Bool, track: String, artist: String, album: String) {
+        self.running = running
+        self.playing = playing
+        self.track = track
+        self.artist = artist
+        self.album = album
+    }
+}
+
+public struct TimerSnapshot: Codable, Identifiable, Sendable, Equatable {
+    public let id: Int
+    public let label: String
+    public let remainingSeconds: Int
+    public let endsAt: Double
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case label
+        case remainingSeconds = "remaining_seconds"
+        case endsAt = "ends_at"
+    }
+}
+
+public struct MediaSnapshot: Codable, Sendable, Equatable {
+    public let audio: AudioSnapshot
+    public let spotify: SpotifySnapshot
+    public let timers: [TimerSnapshot]
+
+    public init(audio: AudioSnapshot, spotify: SpotifySnapshot, timers: [TimerSnapshot] = []) {
+        self.audio = audio
+        self.spotify = spotify
+        self.timers = timers
+    }
+}

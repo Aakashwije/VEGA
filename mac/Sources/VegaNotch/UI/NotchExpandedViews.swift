@@ -16,10 +16,10 @@ public struct NotchExpandedView: View {
     @Namespace private var routeNamespace
 
     private let quickStarters: [(icon: String, label: String, prompt: String)] = [
-        ("sparkles", "System check", "Give me a quick status check on my Mac."),
-        ("clock", "Summarize day", "What should I focus on right now?"),
-        ("terminal", "Local brain", "/local Say hello and confirm you're running locally."),
-        ("brain", "Deep think", "/think Help me think through a technical decision.")
+        ("music.note", "Play Spotify", "Play music on Spotify"),
+        ("speaker.slash", "Mute Mac", "Mute my Mac"),
+        ("timer", "5m Timer", "Set a 5 minute timer for break"),
+        ("sparkles", "System check", "Give me a quick status check on my Mac.")
     ]
 
     public init(
@@ -69,8 +69,12 @@ public struct NotchExpandedView: View {
             if let vitals = client.vitals {
                 vitalsStrip(vitals)
                     .padding(.horizontal, horizontalPadding)
-                    .padding(.bottom, 8)
+                    .padding(.bottom, 7)
             }
+
+            mediaControlStrip
+                .padding(.horizontal, horizontalPadding)
+                .padding(.bottom, 8)
 
             Rectangle()
                 .fill(NotchTheme.hairline)
@@ -212,6 +216,117 @@ public struct NotchExpandedView: View {
     }
 
     // MARK: - Live Mac Vitals Micro-Strip
+
+    private var mediaControlStrip: some View {
+        let spotify = client.media?.spotify
+        let audio = client.media?.audio
+        let muted = audio?.muted ?? false
+        let isPlaying = spotify?.playing ?? false
+        let hasTrack = !(spotify?.track.isEmpty ?? true)
+        let activeTimer = client.media?.timers.first
+
+        return HStack(spacing: 8) {
+            // Now playing pill + transport controls
+            HStack(spacing: 6) {
+                Image(systemName: isPlaying ? "music.note" : "music.note.list")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(isPlaying ? NotchTheme.emerald : NotchTheme.textMuted)
+
+                Text(hasTrack ? "\(spotify!.track) · \(spotify!.artist)" : "Spotify")
+                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(hasTrack ? NotchTheme.textPrimary : NotchTheme.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                Spacer(minLength: 4)
+
+                HStack(spacing: 3) {
+                    miniMediaButton("backward.fill", help: "Previous track") {
+                        client.spotifyAction("previous")
+                    }
+                    miniMediaButton(isPlaying ? "pause.fill" : "play.fill", tint: isPlaying ? NotchTheme.emerald : NotchTheme.starBlue, help: isPlaying ? "Pause Spotify" : "Play Spotify") {
+                        client.spotifyAction("toggle")
+                    }
+                    miniMediaButton("forward.fill", help: "Next track") {
+                        client.spotifyAction("next")
+                    }
+                }
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(NotchTheme.subtleFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .stroke(isPlaying ? NotchTheme.emerald.opacity(0.32) : NotchTheme.hairline, lineWidth: 0.65)
+            )
+
+            // Active timer pill (when any timer is running)
+            if let timer = activeTimer {
+                HStack(spacing: 4) {
+                    Image(systemName: "timer")
+                        .font(.system(size: 9.5, weight: .semibold))
+                    Text("\(timer.remainingSeconds / 60):\(String(format: "%02d", timer.remainingSeconds % 60))")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                }
+                .foregroundStyle(NotchTheme.ember)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(NotchTheme.ember.opacity(0.14))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(NotchTheme.ember.opacity(0.35), lineWidth: 0.65)
+                )
+            }
+
+            // 1-tap Mute / Unmute toggle pill
+            Button {
+                client.toggleMute()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                    Text(muted ? "Muted" : "\(audio?.volume ?? 50)%")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                }
+                .foregroundStyle(muted ? NotchTheme.danger : NotchTheme.starBlue)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill((muted ? NotchTheme.danger : NotchTheme.starBlue).opacity(0.14))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke((muted ? NotchTheme.danger : NotchTheme.starBlue).opacity(0.35), lineWidth: 0.65)
+                )
+            }
+            .buttonStyle(.plain)
+            .help(muted ? "Unmute Mac" : "Mute Mac")
+        }
+    }
+
+    private func miniMediaButton(
+        _ systemImage: String,
+        tint: Color = NotchTheme.textSecondary,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 20, height: 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
 
     private func vitalsStrip(_ vitals: SystemVitals) -> some View {
         HStack(spacing: 8) {

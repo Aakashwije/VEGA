@@ -1,17 +1,25 @@
 import { useState } from "react";
 import {
   AppWindow,
+  Bell,
   Brain,
+  Camera,
   Check,
   ChevronDown,
   ChevronRight,
+  Clipboard,
   Clock,
   Cpu,
   Globe,
   ListTodo,
+  Lock,
+  Moon,
+  Music,
   Sparkles,
   Terminal,
+  Timer,
   Volume2,
+  VolumeX,
   Wrench,
 } from "lucide-react";
 import type { ToolStep } from "../vega";
@@ -25,10 +33,33 @@ export function ToolIcon({ name, size = 14, className }: { name: string; size?: 
     case "get_datetime":
       return <Clock size={size} className={className} />;
     case "open_app":
+    case "quit_app":
+      return AppWindow;
       return <AppWindow size={size} className={className} />;
     case "open_url":
       return <Globe size={size} className={className} />;
     case "set_volume":
+    case "adjust_volume":
+      return Volume2;
+    case "set_mute":
+      return VolumeX;
+    case "spotify_control":
+    case "spotify_play":
+      return Music;
+    case "set_timer":
+    case "list_timers":
+      return Timer;
+    case "add_reminder":
+      return Bell;
+    case "set_dark_mode":
+      return Moon;
+    case "get_clipboard":
+    case "set_clipboard":
+      return Clipboard;
+    case "take_screenshot":
+      return Camera;
+    case "lock_screen":
+      return Lock;
       return <Volume2 size={size} className={className} />;
     case "remember":
       return <Brain size={size} className={className} />;

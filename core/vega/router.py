@@ -18,10 +18,12 @@ DEEP_HINTS = re.compile(
 # they always see them, and the schemas add ~800 prompt tokens, so chit-chat
 # goes without.
 TOOL_HINTS = re.compile(
-    r"\b(time|date|day|today|tomorrow|open|launch|start|close|battery|disk|storage|cpu|"
-    r"memory|ram|system|status|volume|mute|louder|quieter|run|command|terminal|shell|"
-    r"remember|forget|note|notes|todo|to-do|remind|list|done|finish|website|browser|url|"
-    r"search|file|folder|download|install|app|apps|mac)\b",
+    r"\b(time|date|day|today|tomorrow|open|launch|start|close|quit|kill|battery|disk|storage|cpu|"
+    r"memory|ram|system|status|volume|mute|unmute|louder|quieter|sound|audio|run|command|terminal|shell|"
+    r"spotify|song|songs|music|play|pause|resume|skip|next|previous|track|album|playlist|"
+    r"timer|timers|alarm|countdown|reminder|reminders|remind|remember|forget|note|notes|todo|to-do|"
+    r"list|done|finish|website|browser|url|search|file|folder|download|install|app|apps|mac|"
+    r"dark|light|theme|appearance|clipboard|paste|copy|screenshot|capture|lock|screen|sleep|notify)\b",
     re.IGNORECASE,
 )
 
