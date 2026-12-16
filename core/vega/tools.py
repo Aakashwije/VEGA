@@ -191,7 +191,6 @@ class Toolbox:
                   {"command": ("string", "The shell command to run")}, needs_confirm=True)
         def run_shell(command):
             shell_bin = shutil.which("zsh") or "/bin/sh"
-            r = subprocess.run(command, shell=True, capture_output=True, text=True,
             r = subprocess.run(command, shell=True, capture_output=True, text=True,  # nosec B602
                                timeout=60, executable=shell_bin)
             out = (r.stdout + r.stderr).strip() or "(no output)"
