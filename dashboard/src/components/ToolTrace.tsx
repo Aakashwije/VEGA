@@ -34,33 +34,31 @@ export function ToolIcon({ name, size = 14, className }: { name: string; size?: 
       return <Clock size={size} className={className} />;
     case "open_app":
     case "quit_app":
-      return AppWindow;
       return <AppWindow size={size} className={className} />;
     case "open_url":
       return <Globe size={size} className={className} />;
     case "set_volume":
     case "adjust_volume":
-      return Volume2;
+      return <Volume2 size={size} className={className} />;
     case "set_mute":
-      return VolumeX;
+      return <VolumeX size={size} className={className} />;
     case "spotify_control":
     case "spotify_play":
-      return Music;
+      return <Music size={size} className={className} />;
     case "set_timer":
     case "list_timers":
-      return Timer;
+      return <Timer size={size} className={className} />;
     case "add_reminder":
-      return Bell;
+      return <Bell size={size} className={className} />;
     case "set_dark_mode":
-      return Moon;
+      return <Moon size={size} className={className} />;
     case "get_clipboard":
     case "set_clipboard":
-      return Clipboard;
+      return <Clipboard size={size} className={className} />;
     case "take_screenshot":
-      return Camera;
+      return <Camera size={size} className={className} />;
     case "lock_screen":
-      return Lock;
-      return <Volume2 size={size} className={className} />;
+      return <Lock size={size} className={className} />;
     case "remember":
       return <Brain size={size} className={className} />;
     case "add_note":
