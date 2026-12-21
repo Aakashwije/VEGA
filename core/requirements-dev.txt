@@ -2,7 +2,7 @@
 ollama>=0.6
 fastapi>=0.115
 uvicorn>=0.30
-rich>=13
+rich>=15.0.0
 python-dotenv>=1.2.4
 psutil>=6
 httpx>=0.29.0
