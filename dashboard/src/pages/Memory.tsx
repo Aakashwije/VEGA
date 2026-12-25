@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Brain, Check, Edit3, ListTodo, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
+import { Brain, Check, Edit3, ListTodo, Pin, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
 import { useToast } from "../components/Overlays";
 import { api, type FactItem, type NoteItem } from "../vega";
 
@@ -86,6 +86,18 @@ export function Memory() {
     }
     setEditingId(null);
     loadFacts();
+  };
+
+  const togglePin = async (f: FactItem) => {
+    const pinned = !f.pinned;
+    setFacts((prev) => prev?.map((x) => (x.id === f.id ? { ...x, pinned: pinned ? 1 : 0 } : x)) ?? null);
+    try {
+      await api(`/api/facts/${f.id}`, { method: "PATCH", body: JSON.stringify({ pinned }) });
+      toast(pinned ? "Pinned: VEGA will always remember this" : "Unpinned", "success");
+    } catch {
+      toast("Restart VEGA Core to pin memories", "warn");
+      loadFacts();
+    }
   };
 
   const removeFact = async (id: number) => {
@@ -270,6 +282,16 @@ export function Memory() {
                           </div>
                         </div>
                         <div className="row-actions">
+                          <button
+                            type="button"
+                            className={`btn ghost icon-only${f.pinned ? " pinned" : ""}`}
+                            aria-label={`${f.pinned ? "Unpin" : "Pin"} “${f.text}”`}
+                            aria-pressed={!!f.pinned}
+                            title={f.pinned ? "Pinned: always in VEGA's prompt" : "Pin: always include in VEGA's prompt"}
+                            onClick={() => togglePin(f)}
+                          >
+                            <Pin size={14} />
+                          </button>
                           <button
                             type="button"
                             className="btn ghost icon-only"

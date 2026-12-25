@@ -1,5 +1,6 @@
 """Unit tests for VEGA request routing heuristics and explicit overrides."""
 
+import pytest
 from vega.router import needs_tools, route
 
 
@@ -54,3 +55,35 @@ def test_needs_tools_detection():
     assert needs_tools("What is my battery level?") is True
     assert needs_tools("Add a note to call mom") is True
     assert needs_tools("Tell me a dry joke") is False
+
+
+# Realistic requests and where they should go when a cloud brain is configured.
+ROUTES = [
+    # everyday → local
+    ("what time is it", "local"),
+    ("open spotify and play some lofi", "local"),
+    ("remind me to call mum at 6", "local"),
+    ("how much battery do I have left", "local"),
+    ("tell me a joke", "local"),
+    ("what's the weather like in Colombo", "local"),
+    ("add milk to my to-do list", "local"),
+    ("who won the match last night", "local"),
+    ("thanks VEGA", "local"),
+    ("summarise what's on my screen", "local"),
+    # deep → cloud
+    ("can you explain the trade-offs between postgres and sqlite for a desktop app", "cloud"),
+    ("help me debug why my swift build fails with a concurrency error", "cloud"),
+    ("write me a python script that renames all photos by date taken", "cloud"),
+    ("design a database schema for a habit tracking app with streaks", "cloud"),
+    ("explain how transformers work step by step", "cloud"),
+    ("compare the iPhone 17 and Pixel 11 cameras in depth", "cloud"),
+    ("draft a cover letter for a senior iOS engineer role at a fintech startup", "cloud"),
+    ("plan a 5 day itinerary for Japan in spring with a budget breakdown", "cloud"),
+    ("review my business plan for a coffee subscription and point out risks", "cloud"),
+    ("translate this paragraph into formal German and explain the grammar choices", "cloud"),
+]
+
+
+@pytest.mark.parametrize("text,target", ROUTES)
+def test_realistic_routing(text, target):
+    assert route(text, cloud_available=True).target == target
