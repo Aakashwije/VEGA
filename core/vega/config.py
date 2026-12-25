@@ -32,6 +32,7 @@ class Config:
     # web
     search_backends: tuple[str, ...]  # ddgs engines, tried in order; empty = no web search
     vision: str  # local | cloud | off: which model looks at the screen
+    embed_model: str  # Ollama embedding model for memory search; empty = off
     # briefing
     city: str            # home city for weather
     briefing: bool       # speak a briefing on the first voice request of the morning
@@ -73,6 +74,7 @@ def load_config() -> Config:
         speak_all=_on("VEGA_SPEAK_ALL"),
         search_backends=_list(os.getenv("VEGA_SEARCH", "duckduckgo,google,yahoo")),
         vision=os.getenv("VEGA_VISION", "local").strip().lower(),
+        embed_model=os.getenv("VEGA_EMBED_MODEL", "nomic-embed-text").strip(),
         city=os.getenv("VEGA_CITY", "").strip(),
         briefing=_on("VEGA_BRIEFING", "on"),
         briefing_until=int(os.getenv("VEGA_BRIEFING_UNTIL", "12")),

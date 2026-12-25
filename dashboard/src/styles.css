@@ -1852,3 +1852,7 @@ kbd {
 .briefing-row svg { flex: none; margin-top: 2px; }
 .briefing-events { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .briefing-events .mono { color: var(--muted); font-size: 11.5px; margin-right: 4px; }
+
+/* ── Pinned memories ── */
+.row-actions .btn.pinned { color: var(--blue); }
+.row-actions .btn.pinned svg { fill: currentColor; }

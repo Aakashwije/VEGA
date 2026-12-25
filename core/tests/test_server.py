@@ -124,3 +124,11 @@ def test_first_voice_turn_of_the_morning_gets_the_briefing(client, monkeypatch):
     asyncio.run(server.run_turn("and the date?", source="voice"))
     assert prefaces == ["", "Good morning, sir.", ""]
     assert marked == [1]
+
+
+def test_pin_a_fact(client):
+    fid = client.post("/api/facts", json={"text": "Allergic to peanuts"}).json()["id"]
+    assert client.patch(f"/api/facts/{fid}", json={"pinned": True}).status_code == 200
+    assert client.get("/api/facts").json()[0]["pinned"] == 1
+    assert client.patch(f"/api/facts/{fid}", json={}).status_code == 400
+    assert client.patch("/api/facts/999", json={"pinned": True}).status_code == 404

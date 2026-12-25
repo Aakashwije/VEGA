@@ -182,6 +182,11 @@ class FactIn(BaseModel):
     text: str
 
 
+class FactPatch(BaseModel):
+    text: str | None = None
+    pinned: bool | None = None
+
+
 class NoteIn(BaseModel):
     text: str
 
@@ -245,8 +250,13 @@ def add_fact(fact: FactIn):
 
 
 @app.patch("/api/facts/{fact_id}")
-def update_fact(fact_id: int, fact: FactIn):
-    if not brain.memory.update_fact(fact_id, fact.text):
+def update_fact(fact_id: int, patch: FactPatch):
+    """Edit a fact's text and/or pin it (pinned facts are always in the prompt)."""
+    if patch.text is None and patch.pinned is None:
+        raise HTTPException(400, "Provide text or pinned")
+    if patch.text is not None and not brain.memory.update_fact(fact_id, patch.text):
+        raise HTTPException(404)
+    if patch.pinned is not None and not brain.memory.set_fact_pinned(fact_id, patch.pinned):
         raise HTTPException(404)
     return {"ok": True}
 
