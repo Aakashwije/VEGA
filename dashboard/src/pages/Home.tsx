@@ -22,6 +22,7 @@ import {
   Zap,
 } from "lucide-react";
 import { ApprovalCard } from "../components/ApprovalCard";
+import { BriefingCard } from "../components/BriefingCard";
 import { Markdown } from "../components/Markdown";
 import { NotesWidget } from "../components/NotesWidget";
 import { LivingOrb, Soundwave, VegaAvatar } from "../components/Orb";
@@ -864,6 +865,7 @@ export function Home({
         />
         <aside className="side-col" aria-label="Telemetry and tools">
           <Activity vega={vega} onOpenVoiceHud={onOpenVoiceHud} />
+          <BriefingCard />
           <SystemCard />
           <NotesWidget refreshKey={noteRefreshKey} />
           <RoutingCard messages={vega.messages} status={vega.status} />
