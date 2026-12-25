@@ -192,6 +192,10 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <string>${VEGA_HOME}</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>VEGA listens for “Hey Vega” and your spoken commands. Audio is transcribed on this Mac.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>VEGA reads today's events for your morning briefing and when you ask about your schedule.</string>
+    <key>NSCalendarsUsageDescription</key>
+    <string>VEGA reads today's events for your morning briefing and when you ask about your schedule.</string>
     <key>NSAppleEventsUsageDescription</key>
     <string>VEGA controls apps like Spotify, Calendar and Reminders when you ask it to.</string>
     <key>NSAppTransportSecurity</key>
