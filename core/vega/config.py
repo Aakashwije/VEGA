@@ -29,6 +29,8 @@ class Config:
     tts_voice: str   # Kokoro voice id
     say_voice: str   # macOS voice, the fallback
     speak_all: bool  # also speak replies to typed messages
+    # web
+    search_backends: tuple[str, ...]  # ddgs engines, tried in order; empty = no web search
 
     @property
     def models_dir(self) -> Path:
@@ -37,6 +39,11 @@ class Config:
 
 def _on(name: str, default: str = "off") -> bool:
     return os.getenv(name, default).strip().lower() in {"1", "on", "true", "yes"}
+
+
+def _list(value: str) -> tuple[str, ...]:
+    items = tuple(x.strip().lower() for x in value.split(",") if x.strip())
+    return () if items in {("none",), ("off",)} else items
 
 
 def load_config() -> Config:
@@ -59,4 +66,5 @@ def load_config() -> Config:
         tts_voice=os.getenv("VEGA_TTS_VOICE", "bm_george"),
         say_voice=os.getenv("VEGA_SAY_VOICE", "Daniel"),
         speak_all=_on("VEGA_SPEAK_ALL"),
+        search_backends=_list(os.getenv("VEGA_SEARCH", "duckduckgo,google,yahoo")),
     )

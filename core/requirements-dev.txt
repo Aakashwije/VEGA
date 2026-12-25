@@ -11,3 +11,6 @@ pytest-cov>=6.0
 ruff>=0.17.6
 bandit>=1.8
 pip-audit>=2.7
+# web
+ddgs>=9.16
+trafilatura>=2.4
