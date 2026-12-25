@@ -8,11 +8,13 @@ from typing import Any, Callable
 
 import psutil
 
-from . import briefing, mac_control, web
+from . import briefing, mac_control, vision, web
 from .memory import Memory
 
 # confirm(tool_name, human_readable_action) -> approved?
 Confirm = Callable[[str, str], bool]
+# see(question, jpeg_bytes) -> what a vision model says about the image
+See = Callable[[str, bytes], str]
 
 ESCALATE = "escalate_to_expert"
 
@@ -48,12 +50,14 @@ def _run(cmd: list[str], timeout: int = 15) -> subprocess.CompletedProcess:
 
 class Toolbox:
     def __init__(self, memory: Memory, confirm: Confirm, cloud_available: bool,
-                 search_backends: tuple[str, ...] = (), city: str = "", user_name: str = "sir"):
+                 search_backends: tuple[str, ...] = (), city: str = "", user_name: str = "sir",
+                 see: See | None = None):
         self.memory = memory
         self.confirm = confirm
         self.search_backends = search_backends
         self.city = city
         self.user_name = user_name
+        self.see = see
         self.tools: dict[str, Tool] = {}
         self._register_all(cloud_available)
 
@@ -185,6 +189,17 @@ class Toolbox:
         @self.add("take_screenshot", "Capture a screenshot of this Mac and save it to Desktop.")
         def take_screenshot():
             return mac_control.take_screenshot()
+
+        if self.see:
+            @self.add("look_at_screen", "Look at the user's screen right now and answer a question about "
+                      "it: what's open, an error message, text to read or summarise.",
+                      {"question": ("string", "What to find out, e.g. 'What does this error say?'")})
+            def look_at_screen(question):
+                try:
+                    image = vision.capture_screen()
+                except vision.ScreenUnavailable as e:
+                    return f"I can't see the screen: {e}."
+                return "What the screen shows: " + self.see(question, image)
 
         @self.add("lock_screen", "Lock the Mac screen / sleep the display immediately.")
         def lock_screen():
