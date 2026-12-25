@@ -128,7 +128,7 @@ Any OpenAI-compatible provider (OpenAI, Groq, OpenRouter) works with `VEGA_CLOUD
 - [x] **Phase 1: Core.** Router, local and cloud brains, tools, memory, API
 - [x] **Phase 2: Dashboard.** React web UI (Home, Conversations, Memory, Skills)
 - [x] **Phase 3: Voice.** "Hey Vega" wake word, Whisper speech-to-text, Kokoro text-to-speech, barge-in
-- [x] **Phase 4: Mac app.** Native SwiftUI notch and menu-bar app, ⌥Space HUD, runs Core for you, first-run setup, `.dmg` installer
+- [ ] **Phase 4: Mac app.** Tauri menu-bar app, ⌥Space HUD, `.dmg` installer
 - [ ] **Phase 5: Extended.** Web search, screen vision, document chat, calendar, briefings
 
 ## Project layout
