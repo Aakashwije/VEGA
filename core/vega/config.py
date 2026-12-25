@@ -31,6 +31,7 @@ class Config:
     speak_all: bool  # also speak replies to typed messages
     # web
     search_backends: tuple[str, ...]  # ddgs engines, tried in order; empty = no web search
+    vision: str  # local | cloud | off: which model looks at the screen
     # briefing
     city: str            # home city for weather
     briefing: bool       # speak a briefing on the first voice request of the morning
@@ -71,6 +72,7 @@ def load_config() -> Config:
         say_voice=os.getenv("VEGA_SAY_VOICE", "Daniel"),
         speak_all=_on("VEGA_SPEAK_ALL"),
         search_backends=_list(os.getenv("VEGA_SEARCH", "duckduckgo,google,yahoo")),
+        vision=os.getenv("VEGA_VISION", "local").strip().lower(),
         city=os.getenv("VEGA_CITY", "").strip(),
         briefing=_on("VEGA_BRIEFING", "on"),
         briefing_until=int(os.getenv("VEGA_BRIEFING_UNTIL", "12")),

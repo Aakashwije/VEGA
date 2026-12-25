@@ -11,6 +11,8 @@ class CloudLLM(Protocol):
 
     def stream(self, system: str, messages: list[dict]) -> Iterator[str]: ...
 
+    def see(self, prompt: str, jpeg_b64: str) -> str: ...
+
 
 class AnthropicLLM:
     def __init__(self, model: str):
@@ -25,6 +27,16 @@ class AnthropicLLM:
             model=self.model, max_tokens=8192, system=system, messages=messages
         ) as s:
             yield from s.text_stream
+
+    def see(self, prompt, jpeg_b64):
+        msg = self.client.messages.create(model=self.model, max_tokens=1024, messages=[{
+            "role": "user",
+            "content": [
+                {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": jpeg_b64}},
+                {"type": "text", "text": prompt},
+            ],
+        }])
+        return "".join(b.text for b in msg.content if b.type == "text")
 
 
 class OpenAICompatLLM:
@@ -44,6 +56,16 @@ class OpenAICompatLLM:
         for chunk in resp:
             if chunk.choices and chunk.choices[0].delta.content:
                 yield chunk.choices[0].delta.content
+
+    def see(self, prompt, jpeg_b64):
+        resp = self.client.chat.completions.create(model=self.model, messages=[{
+            "role": "user",
+            "content": [
+                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{jpeg_b64}"}},
+                {"type": "text", "text": prompt},
+            ],
+        }])
+        return resp.choices[0].message.content or ""
 
 
 def make_cloud(cfg: Config) -> CloudLLM | None:
