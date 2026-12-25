@@ -56,6 +56,17 @@ export interface FactItem {
   text: string;
 }
 
+export interface Briefing {
+  greeting: string;
+  date: string;
+  text: string;
+  weather?: { place: string; temp: number; feels_like: number; conditions: string; high: number; low: number; rain_chance: number };
+  weather_error?: string;
+  events?: { title: string; start: string; end: string; all_day: boolean; calendar: string; location: string }[];
+  calendar_error?: string;
+  notes: NoteItem[];
+}
+
 export interface NoteItem {
   id: number;
   ts: number;

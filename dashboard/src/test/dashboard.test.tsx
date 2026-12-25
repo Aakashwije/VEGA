@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ApprovalCard } from "../components/ApprovalCard";
+import { BriefingView } from "../components/BriefingCard";
 import { Markdown } from "../components/Markdown";
 import { ToastProvider } from "../components/Overlays";
 import { DonutRing, Sparkline } from "../components/Sparkline";
@@ -122,5 +123,39 @@ describe("Telemetry SVG components", () => {
     );
     expect(container.querySelectorAll("svg").length).toBe(2);
     expect(screen.getByText("84%")).toBeInTheDocument();
+  });
+});
+
+describe("BriefingView", () => {
+  it("shows weather and only the events still ahead, with calendar errors in place of events", () => {
+    const now = Date.now();
+    const later = new Date(now + 3600_000).toISOString();
+    const earlier = new Date(now - 7200_000).toISOString();
+    const base = {
+      greeting: "Good morning, Aakash.",
+      date: "Saturday 26 December, 08:15",
+      text: "",
+      notes: [],
+      weather: { place: "Colombo", temp: 27, feels_like: 30, conditions: "partly cloudy", high: 30, low: 24, rain_chance: 40 },
+    };
+    const { rerender } = render(
+      <BriefingView
+        now={now}
+        b={{
+          ...base,
+          events: [
+            { title: "Gym", start: earlier, end: earlier, all_day: false, calendar: "Home", location: "" },
+            { title: "Standup", start: later, end: later, all_day: false, calendar: "Work", location: "" },
+          ],
+        }}
+      />,
+    );
+    expect(screen.getByText(/Good morning, Aakash/)).toBeInTheDocument();
+    expect(screen.getByText(/40% rain/)).toBeInTheDocument();
+    expect(screen.getByText(/Standup/)).toBeInTheDocument();
+    expect(screen.queryByText(/Gym/)).not.toBeInTheDocument();
+
+    rerender(<BriefingView now={now} b={{ ...base, calendar_error: "access hasn't been granted" }} />);
+    expect(screen.getByText(/Calendar: access hasn't been granted/)).toBeInTheDocument();
   });
 });

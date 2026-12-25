@@ -8,7 +8,7 @@ from typing import Any, Callable
 
 import psutil
 
-from . import mac_control, web
+from . import briefing, mac_control, web
 from .memory import Memory
 
 # confirm(tool_name, human_readable_action) -> approved?
@@ -48,10 +48,12 @@ def _run(cmd: list[str], timeout: int = 15) -> subprocess.CompletedProcess:
 
 class Toolbox:
     def __init__(self, memory: Memory, confirm: Confirm, cloud_available: bool,
-                 search_backends: tuple[str, ...] = ()):
+                 search_backends: tuple[str, ...] = (), city: str = "", user_name: str = "sir"):
         self.memory = memory
         self.confirm = confirm
         self.search_backends = search_backends
+        self.city = city
+        self.user_name = user_name
         self.tools: dict[str, Tool] = {}
         self._register_all(cloud_available)
 
@@ -217,6 +219,32 @@ class Toolbox:
                   {"id": ("integer", "The note number")})
         def complete_note(id):
             return "Marked done." if mem.complete_note(int(id)) else f"No note #{id}."
+
+        @self.add("calendar", "List the user's Apple Calendar events for a day.",
+                  {"day": ("string", "today, tomorrow, a weekday name, or YYYY-MM-DD")})
+        def calendar(day="today"):
+            try:
+                d = briefing.parse_day(day)
+            except ValueError:
+                return f"Error: '{day}' isn't a day I understand. Use today, tomorrow, a weekday or YYYY-MM-DD."
+            try:
+                return briefing.format_events(briefing.calendar_events(d), d)
+            except briefing.CalendarUnavailable as e:
+                return f"I can't read the calendar: {e}."
+
+        home = f" (the user's home city is {self.city})" if self.city else ""
+        @self.add("weather", f"Get the current weather and today's forecast for a city{home}.",
+                  {"city": ("string", "City name" + (f", e.g. '{self.city}'" if self.city else ""))})
+        def weather(city=""):
+            try:
+                return briefing.format_weather(briefing.weather(city or self.city))
+            except briefing.WeatherUnavailable as e:
+                return f"Weather is unavailable: {e}."
+
+        @self.add("daily_briefing", "Give the user's briefing: date, weather, today's calendar and to-dos. "
+                  "Use for 'good morning', 'brief me' or 'what's my day like'.")
+        def daily_briefing():
+            return briefing.compose(self.user_name, self.city, mem)["text"]
 
         if self.search_backends:
             @self.add("web_search", "Search the web. Use it for news, current events, prices, scores, "
