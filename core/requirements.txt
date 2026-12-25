@@ -1,11 +1,11 @@
 ollama>=0.6
-fastapi>=0.115
+fastapi>=0.168.3
 uvicorn[standard]>=0.30
-rich>=13
+rich>=15.0.0
 python-dotenv>=1.2.4
 psutil>=6
 anthropic>=2.14.0
-openai>=3.63.0
+openai>=3.74.0
 # voice
 faster-whisper>=1.1
 sounddevice>=0.5.6
