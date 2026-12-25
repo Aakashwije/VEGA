@@ -15,3 +15,5 @@ certifi
 # web
 ddgs>=9.16
 trafilatura>=2.4
+# documents
+pypdf>=5.0
