@@ -11,6 +11,9 @@ final class VegaNotchAppDelegate: NSObject, NSApplicationDelegate {
     private var menuBar: MenuBarController?
     private var hotkey: GlobalHotkey?
     private var observing = false
+    private lazy var supervisor = CoreSupervisor(baseURL: client.baseURL)
+    private lazy var setupModel = SetupModel(supervisor: supervisor, client: client)
+    private lazy var setupWindow = SetupWindowController(model: setupModel)
 
     static func main() {
         let app = NSApplication.shared
@@ -33,6 +36,8 @@ final class VegaNotchAppDelegate: NSObject, NSApplicationDelegate {
         panelController.attach(rootView: rootView)
 
         menuBar = MenuBarController(client: client, panelController: panelController)
+        menuBar?.onShowSetup = { [weak self] in self?.setupWindow.show() }
+        menuBar?.onRestartCore = { [weak self] in self?.setupModel.restartCore() }
 
         hotkey = GlobalHotkey { [weak self] in
             self?.panelController.toggleExpanded()
@@ -41,12 +46,18 @@ final class VegaNotchAppDelegate: NSObject, NSApplicationDelegate {
         client.start()
         observing = true
         observeClientChanges()
+
+        Task {
+            await supervisor.ensureRunning()
+            await setupWindow.showIfNeeded()
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         observing = false
         hotkey?.unregister()
         client.stop()
+        supervisor.stop()
         panelController.teardown()
     }
 

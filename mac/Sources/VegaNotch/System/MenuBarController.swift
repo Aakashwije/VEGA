@@ -12,6 +12,9 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
     private let onToggleHUD: @MainActor () -> Void
     private weak var client: VegaClient?
 
+    public var onShowSetup: (@MainActor () -> Void)?
+    public var onRestartCore: (@MainActor () -> Void)?
+
     private let statusHeaderItem: NSMenuItem
     private let modelDetailItem: NSMenuItem
     private let toggleHUDItem: NSMenuItem
@@ -19,6 +22,8 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
     private let wakeWordItem: NSMenuItem
     private let stopSpeakingItem: NSMenuItem
     private let openDashboardItem: NSMenuItem
+    private let setupItem: NSMenuItem
+    private let restartCoreItem: NSMenuItem
     private let quitItem: NSMenuItem
 
     public init(
@@ -37,6 +42,8 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         self.wakeWordItem = NSMenuItem(title: "“Hey Vega” Wake Word", action: nil, keyEquivalent: "")
         self.stopSpeakingItem = NSMenuItem(title: "Stop Speaking", action: nil, keyEquivalent: "")
         self.openDashboardItem = NSMenuItem(title: "Open Web Dashboard", action: nil, keyEquivalent: "")
+        self.setupItem = NSMenuItem(title: "Setup & Status…", action: nil, keyEquivalent: ",")
+        self.restartCoreItem = NSMenuItem(title: "Restart Core", action: nil, keyEquivalent: "")
         self.quitItem = NSMenuItem(title: "Quit VEGA", action: nil, keyEquivalent: "q")
 
         super.init()
@@ -131,6 +138,13 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         openDashboardItem.target = self
         openDashboardItem.action = #selector(handleOpenDashboard)
 
+        setupItem.keyEquivalentModifierMask = [.command]
+        setupItem.target = self
+        setupItem.action = #selector(handleShowSetup)
+
+        restartCoreItem.target = self
+        restartCoreItem.action = #selector(handleRestartCore)
+
         quitItem.keyEquivalentModifierMask = [.command]
         quitItem.target = self
         quitItem.action = #selector(handleQuit)
@@ -144,6 +158,8 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(stopSpeakingItem)
         menu.addItem(.separator())
         menu.addItem(openDashboardItem)
+        menu.addItem(setupItem)
+        menu.addItem(restartCoreItem)
         menu.addItem(.separator())
         menu.addItem(quitItem)
 
@@ -171,6 +187,14 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func handleOpenDashboard() {
         let url = client?.baseURL ?? Self.defaultDashboardURL
         NSWorkspace.shared.open(url)
+    }
+
+    @objc private func handleShowSetup() {
+        onShowSetup?()
+    }
+
+    @objc private func handleRestartCore() {
+        onRestartCore?()
     }
 
     @objc private func handleQuit() {

@@ -3,6 +3,9 @@
 set -euo pipefail
 
 MAC_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# The repo this app runs VEGA Core from (override with VEGA_HOME at build or run time).
+VEGA_HOME="${VEGA_HOME:-$(cd "$MAC_DIR/.." && pwd)}"
+VERSION="${VEGA_VERSION:-0.2.0}"
 BUILD_DIR="$MAC_DIR/build"
 APP_BUNDLE="$BUILD_DIR/VEGA.app"
 CONTENTS="$APP_BUNDLE/Contents"
@@ -154,7 +157,7 @@ SWIFT
 iconutil -c icns "$ICONSET" -o "$RES_DIR/AppIcon.icns"
 rm -rf "$ICONSET"
 
-cat > "$CONTENTS/Info.plist" <<'PLIST'
+cat > "$CONTENTS/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -176,7 +179,7 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.1.0</string>
+    <string>${VERSION}</string>
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>LSMinimumSystemVersion</key>
@@ -185,6 +188,12 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
     <true/>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>VEGAHome</key>
+    <string>${VEGA_HOME}</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>VEGA listens for “Hey Vega” and your spoken commands. Audio is transcribed on this Mac.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>VEGA controls apps like Spotify, Calendar and Reminders when you ask it to.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsLocalNetworking</key>
