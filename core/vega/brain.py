@@ -11,7 +11,7 @@ from typing import Iterator
 
 import ollama
 
-from . import semantic, vision
+from . import documents, semantic, vision
 from .config import Config
 from .llm_cloud import make_cloud
 from .memory import Memory
@@ -22,6 +22,11 @@ MAX_TOOL_ROUNDS = 6
 HISTORY_TURNS = 16
 FACT_BUDGET = 40  # up to this many facts (~400 tokens), all of them go in the prompt
 TOP_FACTS = 15    # beyond that: pinned and safety facts plus the most relevant few
+# Document passages scoring at least this against the request go straight into the
+# prompt, so "can I keep a dog?" is answered from the lease without relying on a 4B
+# model to think of searching. nomic-embed-text: related ≥0.54, unrelated ≤0.51 in testing.
+DOC_GATE = 0.53
+DOC_PASSAGES = 3
 # Facts too important to ever leave out, however unrelated they look to the request.
 ALWAYS_FACT = re.compile(
     r"\b(allerg\w*|intoleran\w*|vegan|vegetarian|halal|kosher|gluten|coeliac|celiac|diabet\w*|"
@@ -38,6 +43,7 @@ Style:
 - For tasks: acknowledge, act, then report the outcome ("Done. …"). Never claim something happened unless a tool confirmed it.
 - Use tools for the time, the system, apps, notes and memory instead of guessing.
 - For news, current events or facts you aren't sure of, use web_search and say where the answer came from.
+- For questions about the user's own files, contracts or notes, use search_documents and name the document.
 - When you learn a lasting fact about {user}, save it with the remember tool.
 
 Now: {now}
@@ -55,9 +61,10 @@ class Brain:
         self.local = ollama.Client(host=cfg.ollama_host)
         self.cloud = make_cloud(cfg)
         self.embedder = semantic.Embedder(self.local, cfg.embed_model) if cfg.embed_model else None
+        self.docs = documents.DocumentStore(self.memory, self.embedder, cfg.data_dir / "documents")
         self.tools = Toolbox(self.memory, confirm, cloud_available=self.cloud is not None,
                              search_backends=cfg.search_backends, city=cfg.city,
-                             user_name=cfg.user_name, see=self._vision())
+                             user_name=cfg.user_name, see=self._vision(), docs=self.docs)
 
     def _vision(self):
         """The model that looks at screenshots, or None if vision is off."""
@@ -101,6 +108,16 @@ class Brain:
             self.memory.set_fact_embedding(f["id"], f["embedding"])
         return len(todo)
 
+    def document_passages(self, query: str) -> list[dict]:
+        """Passages from the user's documents that clearly relate to `query`."""
+        if not (self.embedder and query.strip() and self.memory.has_documents()):
+            return []
+        try:
+            hits = self.docs.search(query, k=DOC_PASSAGES)
+        except Exception:
+            return []
+        return [h for h in hits if h["score"] >= DOC_GATE]
+
     def system_prompt(self, local: bool, query: str = "") -> str:
         facts = "\n".join(f"- {f['text']}" for f in self.relevant_facts(query)) or "- (nothing yet)"
         prompt = PERSONA.format(
@@ -108,6 +125,8 @@ class Brain:
             now=datetime.datetime.now().strftime("%A %d %B %Y, %H:%M"),
             facts=facts,
         )
+        if passages := self.document_passages(query):
+            prompt += "\n\n" + documents.format_context(passages)
         return prompt + (LOCAL_EXTRA if local and self.cloud else "")
 
     def history(self) -> list[dict]:

@@ -8,7 +8,7 @@ from typing import Any, Callable
 
 import psutil
 
-from . import briefing, mac_control, vision, web
+from . import briefing, documents, mac_control, vision, web
 from .memory import Memory
 
 # confirm(tool_name, human_readable_action) -> approved?
@@ -51,13 +51,14 @@ def _run(cmd: list[str], timeout: int = 15) -> subprocess.CompletedProcess:
 class Toolbox:
     def __init__(self, memory: Memory, confirm: Confirm, cloud_available: bool,
                  search_backends: tuple[str, ...] = (), city: str = "", user_name: str = "sir",
-                 see: See | None = None):
+                 see: See | None = None, docs: "documents.DocumentStore | None" = None):
         self.memory = memory
         self.confirm = confirm
         self.search_backends = search_backends
         self.city = city
         self.user_name = user_name
         self.see = see
+        self.docs = docs
         self.tools: dict[str, Tool] = {}
         self._register_all(cloud_available)
 
@@ -260,6 +261,30 @@ class Toolbox:
                   "Use for 'good morning', 'brief me' or 'what's my day like'.")
         def daily_briefing():
             return briefing.compose(self.user_name, self.city, mem)["text"]
+
+        if self.docs and self.docs.embedder:
+            @self.add("search_documents", "Search the user's own documents (PDFs, notes, files they added "
+                      "to VEGA) by meaning. Use it for questions about their files, contracts, manuals or notes.",
+                      {"query": ("string", "What to look for, e.g. 'notice period in my contract'")})
+            def search_documents(query):
+                return documents.format_hits(query, self.docs.search(query))
+
+            @self.add("add_document", "Add a PDF or text file, or a whole folder, from this Mac to the "
+                      "user's searchable documents.",
+                      {"path": ("string", "File or folder path, e.g. '~/Downloads/lease.pdf'")}, needs_confirm=True)
+            def add_document(path):
+                from pathlib import Path
+
+                target = Path(path).expanduser()
+                try:
+                    if target.is_dir():
+                        done = self.docs.add_folder(target)
+                        ok = [d for d in done if d.get("status") == "ready"]
+                        return f"Added {len(ok)} of {len(done)} files from {target.name} to your documents."
+                    doc = self.docs.add_file(target)
+                    return f"Added {doc['name']} ({doc['chunks']} passages). You can ask me about it now."
+                except ValueError as e:
+                    return f"Couldn't add it: {e}."
 
         if self.search_backends:
             @self.add("web_search", "Search the web. Use it for news, current events, prices, scores, "

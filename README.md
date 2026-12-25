@@ -25,8 +25,9 @@ You ─► Router ─┬─► Local brain  (Qwen 3.5 4B on Ollama, tools on you
 ## Quick start
 
 ```bash
-# 1. Local model
+# 1. Local models (the second powers memory and document search, ~270 MB)
 ollama pull qwen3.5:4b
+ollama pull nomic-embed-text
 
 # 2. Python env
 python3 -m venv .venv
@@ -72,6 +73,20 @@ macOS will ask for microphone access for your terminal the first time. Barge-in 
 | Speech-to-text | faster-whisper `base.en` (int8) | local, ~0.4 s |
 | Text-to-speech | Kokoro (int8 ONNX); macOS `say` as fallback | local |
 
+### Knowledge and the web
+
+| Ask | What happens |
+|---|---|
+| *"Who won last night?"*, *"latest news"* | `web_search`: no API key. Engines are tried in order (`VEGA_SEARCH`, default DuckDuckGo → Google → Yahoo). `read_webpage` pulls a page's main text and never fetches local or private addresses. |
+| *"Will it rain?"*, *"What's on tomorrow?"* | `weather` (Open-Meteo, free; home city `VEGA_CITY`) and `calendar` (Apple Calendar via EventKit; macOS asks once). |
+| *"Hey Vega, …"* first thing in the morning | VEGA gives the **briefing** first (weather, what's left on your calendar, to-dos), once a day before `VEGA_BRIEFING_UNTIL`. Also on the dashboard's **Today** card. |
+| *"What does this error say?"* | `look_at_screen`: a screenshot read by Qwen itself (it supports images), so nothing leaves the Mac. Set `VEGA_VISION=cloud` to use the cloud model. macOS asks for Screen Recording once. |
+| *"What's the notice period in my lease?"* | Drop PDFs or text files (or a folder path) on the dashboard's **Documents** page. Passages that match a question go straight into VEGA's context. Everything stays local. |
+
+**Memory that scales.** Up to 40 facts all go into the prompt. Beyond that, VEGA includes pinned facts (📌 on the Memory page), safety facts (allergies, diet, medication) and the 15 most relevant to what you asked.
+
+**Routing report.** `python -m vega router-report` shows how requests were routed and lists those the local model had to escalate that the router still sends local. Add their key words to `DEEP_HINTS` in `router.py`.
+
 ### Adding the cloud brain
 
 In `.env`:
@@ -99,14 +114,21 @@ Any OpenAI-compatible provider (OpenAI, Groq, OpenRouter) works with `VEGA_CLOUD
 | `POST /api/voice/listen` | Push-to-talk: listen for one command |
 | `POST /api/voice/wake` | `{"enabled": true}` turns the "Hey Vega" wake word on |
 | `POST /api/voice/stop` | Stop speaking |
+| `GET /api/briefing` | Today's greeting, weather, calendar, to-dos and spoken text |
+| `GET /api/documents` | Indexed documents and their status |
+| `POST /api/documents?name=…` | Upload a file as the raw body; indexed in the background |
+| `POST /api/documents/path` | `{"path": "~/Documents/Contracts"}` indexes a file or folder on this Mac |
+| `GET /api/documents/search?q=…` | Passages by meaning |
+| `DELETE /api/documents/{id}` | Remove a document |
+| `PATCH /api/facts/{id}` | `{"text": …}` and/or `{"pinned": true}` |
 
 ## Roadmap
 
 - [x] **Phase 1: Core.** Router, local and cloud brains, tools, memory, API
 - [x] **Phase 2: Dashboard.** React web UI (Home, Conversations, Memory, Skills)
 - [x] **Phase 3: Voice.** "Hey Vega" wake word, Whisper speech-to-text, Kokoro text-to-speech, barge-in
-- [ ] **Phase 4: Mac app.** Tauri menu-bar app, ⌥Space HUD, `.dmg` installer
-- [ ] **Phase 5: Extended.** Web search, screen vision, document chat, calendar, briefings
+- [x] **Phase 4: Mac app.** Native SwiftUI notch and menu-bar app, ⌥Space HUD, runs Core for you, first-run setup, `.dmg` installer
+- [x] **Phase 5: Extended.** Web search, screen vision, document chat, calendar, briefings, memory search
 
 ## Project layout
 
@@ -119,6 +141,11 @@ core/vega/      Python backend (FastAPI)
   memory.py     SQLite: messages, facts, notes
   server.py     REST + WebSocket API
   cli.py        terminal chat
+  web.py        web search and page reading
+  briefing.py   calendar, weather, morning briefing
+  vision.py     screen capture → vision model
+  semantic.py   embeddings and similarity search
+  documents.py  document indexing and search
   voice/        mic + VAD, Whisper STT, Kokoro TTS, wake word & barge-in loop
 dashboard/      React + Vite web dashboard
 assets/         logo, app icon, menu-bar template icon

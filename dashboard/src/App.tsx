@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Brain, Command, Home as HomeIcon, MessageSquare, Radio, ShieldAlert, Wrench } from "lucide-react";
+import { Brain, Command, FileText, Home as HomeIcon, MessageSquare, Radio, ShieldAlert, Wrench } from "lucide-react";
 import { CommandPalette } from "./components/CommandPalette";
 import { ConfirmModal, ToastProvider, useToast } from "./components/Overlays";
 import { Logo } from "./components/ui";
 import { VoiceHud } from "./components/VoiceHud";
 import { Conversations } from "./pages/Conversations";
+import { Documents } from "./pages/Documents";
 import { Home } from "./pages/Home";
 import { Memory } from "./pages/Memory";
 import { Skills } from "./pages/Skills";
@@ -14,6 +15,7 @@ const PAGES = [
   { id: "home", label: "Home", icon: HomeIcon },
   { id: "conversations", label: "Conversations", icon: MessageSquare },
   { id: "memory", label: "Memory", icon: Brain },
+  { id: "documents", label: "Documents", icon: FileText },
   { id: "skills", label: "Skills", icon: Wrench },
 ] as const;
 type PageId = (typeof PAGES)[number]["id"];
@@ -172,6 +174,7 @@ function Shell() {
           <Conversations vega={vega} onRequestClear={() => setConfirmClearOpen(true)} />
         )}
         {page === "memory" && <Memory />}
+        {page === "documents" && <Documents />}
         {page === "skills" && <Skills vega={vega} />}
       </main>
 
