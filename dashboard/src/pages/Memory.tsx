@@ -176,7 +176,7 @@ export function Memory() {
               <Brain size={16} className="blue-text" />
               Long-term memory
             </h2>
-            <span className="label">Injected into context</span>
+            <span className="label" title="Up to 40 facts all go in; beyond that, pinned and safety facts plus the most relevant">Pinned + relevant go into context</span>
           </div>
 
           <form

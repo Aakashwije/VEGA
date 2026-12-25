@@ -1856,3 +1856,26 @@ kbd {
 /* ── Pinned memories ── */
 .row-actions .btn.pinned { color: var(--blue); }
 .row-actions .btn.pinned svg { fill: currentColor; }
+
+/* ── Documents ── */
+.drop-zone {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%;
+  margin: 14px 0 4px; padding: 22px 16px; border-radius: 14px; cursor: pointer;
+  border: 1.5px dashed rgba(124, 196, 255, 0.35); background: rgba(124, 196, 255, 0.04);
+  color: var(--text-2); font: inherit; font-size: 13.5px; text-align: center;
+}
+.drop-zone small { color: var(--muted); font-size: 12px; }
+.drop-zone:hover, .drop-zone.dragging { border-color: var(--blue); background: rgba(124, 196, 255, 0.09); color: var(--text); }
+.doc-list, .doc-hits { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.doc-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); }
+.doc-row > svg { flex: none; color: var(--blue); }
+.doc-row.failed > svg { color: var(--danger, #ff8a8a); }
+.doc-body { flex: 1; min-width: 0; }
+.doc-name { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-body small { color: var(--muted); font-size: 12px; }
+.doc-hits li { padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); }
+.doc-hit-head { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.doc-hit-head small { color: var(--muted); }
+.doc-hit-head .mono { margin-left: auto; color: var(--blue); font-size: 11.5px; }
+.doc-hits p { margin: 6px 0 0; font-size: 13px; color: var(--text-2); white-space: pre-wrap; }
+.doc-row .spin { animation: spin 1s linear infinite; }

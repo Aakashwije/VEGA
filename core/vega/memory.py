@@ -21,6 +21,24 @@ CREATE TABLE IF NOT EXISTS facts (
     pinned INTEGER NOT NULL DEFAULT 0,  -- always in the prompt
     embedding BLOB                      -- float32 vector; NULL until embedded
 );
+CREATE TABLE IF NOT EXISTS documents (
+    id INTEGER PRIMARY KEY,
+    ts REAL NOT NULL,
+    name TEXT NOT NULL,
+    path TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'indexing',  -- indexing | ready | failed
+    error TEXT,
+    chars INTEGER NOT NULL DEFAULT 0,
+    chunks INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS chunks (
+    id INTEGER PRIMARY KEY,
+    doc_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    ord INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    embedding BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chunks_doc ON chunks(doc_id);
 CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY,
     ts REAL NOT NULL,
@@ -113,6 +131,47 @@ class Memory:
 
     def delete_fact(self, fact_id: int) -> bool:
         return self._exec("DELETE FROM facts WHERE id = ?", (fact_id,)).rowcount > 0
+
+    # documents
+    def add_document(self, name: str, path: str) -> int:
+        return self._exec("INSERT INTO documents (ts, name, path) VALUES (?, ?, ?)",
+                          (time.time(), name, path)).lastrowid
+
+    def add_chunks(self, doc_id: int, first_ord: int, texts: list[str], blobs: list[bytes]) -> None:
+        with self._lock:
+            self._db.executemany(
+                "INSERT INTO chunks (doc_id, ord, text, embedding) VALUES (?, ?, ?, ?)",
+                [(doc_id, first_ord + i, t, b) for i, (t, b) in enumerate(zip(texts, blobs, strict=True))],
+            )
+            self._db.commit()
+
+    def finish_document(self, doc_id: int, chars: int, chunks: int) -> None:
+        self._exec("UPDATE documents SET status = 'ready', chars = ?, chunks = ? WHERE id = ?",
+                   (chars, chunks, doc_id))
+
+    def fail_document(self, doc_id: int, error: str) -> None:
+        self._exec("DELETE FROM chunks WHERE doc_id = ?", (doc_id,))
+        self._exec("UPDATE documents SET status = 'failed', error = ? WHERE id = ?", (error, doc_id))
+
+    def document(self, doc_id: int) -> dict | None:
+        row = self._exec("SELECT * FROM documents WHERE id = ?", (doc_id,)).fetchone()
+        return dict(row) if row else None
+
+    def documents(self) -> list[dict]:
+        return [dict(r) for r in self._exec("SELECT * FROM documents ORDER BY id DESC")]
+
+    def has_documents(self) -> bool:
+        return self._exec("SELECT 1 FROM documents WHERE status = 'ready' LIMIT 1").fetchone() is not None
+
+    def delete_document(self, doc_id: int) -> bool:
+        self._exec("DELETE FROM chunks WHERE doc_id = ?", (doc_id,))
+        return self._exec("DELETE FROM documents WHERE id = ?", (doc_id,)).rowcount > 0
+
+    def chunk_vectors(self) -> list[dict]:
+        """Every searchable chunk with its document name and embedding."""
+        return [dict(r) for r in self._exec(
+            "SELECT c.id, c.doc_id, c.ord, c.text, c.embedding, d.name FROM chunks c "
+            "JOIN documents d ON d.id = c.doc_id WHERE d.status = 'ready'")]
 
     # notes / to-dos
     def add_note(self, text: str) -> int:

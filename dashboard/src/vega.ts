@@ -69,6 +69,25 @@ export interface Briefing {
   notes: NoteItem[];
 }
 
+export interface DocItem {
+  id: number;
+  ts: number;
+  name: string;
+  path: string;
+  status: "indexing" | "ready" | "failed";
+  error?: string | null;
+  chars: number;
+  chunks: number;
+}
+
+export interface DocHit {
+  doc_id: number;
+  name: string;
+  ord: number;
+  text: string;
+  score: number;
+}
+
 export interface NoteItem {
   id: number;
   ts: number;

@@ -30,7 +30,8 @@ TOOL_HINTS = re.compile(
     r"election|stock|stocks|exchange rate|look up|google|wikipedia|web|online|internet|"
     r"weather|rain|raining|temperature|forecast|umbrella|hot|cold|calendar|meeting|meetings|"
     r"schedule|agenda|event|events|appointment|busy|free|brief|briefing|morning|my day|"
-    r"see|seeing|look|looking|window|tab|error|read this|this page|on screen)\b",
+    r"see|seeing|look|looking|window|tab|error|read this|this page|on screen|"
+    r"document|documents|docs|pdf|pdfs|contract|lease|manual|invoice|report|policy|according to)\b",
     re.IGNORECASE,
 )
 
