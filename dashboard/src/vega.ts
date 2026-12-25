@@ -54,6 +54,8 @@ export interface FactItem {
   id: number;
   ts: number;
   text: string;
+  /** Pinned facts are always in VEGA's prompt; others are picked by relevance. */
+  pinned?: number;
 }
 
 export interface Briefing {

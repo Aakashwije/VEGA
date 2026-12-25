@@ -6,11 +6,12 @@ render the same thing:
 """
 
 import datetime
+import re
 from typing import Iterator
 
 import ollama
 
-from . import vision
+from . import semantic, vision
 from .config import Config
 from .llm_cloud import make_cloud
 from .memory import Memory
@@ -19,6 +20,14 @@ from .tools import ESCALATE, Confirm, Toolbox
 
 MAX_TOOL_ROUNDS = 6
 HISTORY_TURNS = 16
+FACT_BUDGET = 40  # up to this many facts (~400 tokens), all of them go in the prompt
+TOP_FACTS = 15    # beyond that: pinned and safety facts plus the most relevant few
+# Facts too important to ever leave out, however unrelated they look to the request.
+ALWAYS_FACT = re.compile(
+    r"\b(allerg\w*|intoleran\w*|vegan|vegetarian|halal|kosher|gluten|coeliac|celiac|diabet\w*|"
+    r"asthma\w*|epilep\w*|medication|medicine|pregnan\w*|disabilit\w*|wheelchair)\b",
+    re.IGNORECASE,
+)
 
 PERSONA = """You are VEGA (Voice-Enabled General Assistant), {user}'s personal AI assistant, living on their Mac.
 
@@ -45,6 +54,7 @@ class Brain:
         self.memory = Memory(cfg.data_dir / "vega.db")
         self.local = ollama.Client(host=cfg.ollama_host)
         self.cloud = make_cloud(cfg)
+        self.embedder = semantic.Embedder(self.local, cfg.embed_model) if cfg.embed_model else None
         self.tools = Toolbox(self.memory, confirm, cloud_available=self.cloud is not None,
                              search_backends=cfg.search_backends, city=cfg.city,
                              user_name=cfg.user_name, see=self._vision())
@@ -58,8 +68,41 @@ class Brain:
         return None
 
     # ---- prompts & history -------------------------------------------------
-    def system_prompt(self, local: bool) -> str:
-        facts = "\n".join(f"- {f['text']}" for f in self.memory.facts()) or "- (nothing yet)"
+    def relevant_facts(self, query: str) -> list[dict]:
+        """What to tell the model about the user: everything while memory is small,
+        then pinned and safety facts plus those closest in meaning to `query`."""
+        facts = self.memory.fact_vectors()
+        if len(facts) <= FACT_BUDGET:
+            return facts
+        pinned = [f for f in facts if f["pinned"] or ALWAYS_FACT.search(f["text"])]
+        others = [f for f in facts if f not in pinned]
+        try:
+            if not (self.embedder and query.strip()):
+                raise LookupError("no embedder or query")
+            self.embed_missing_facts(others)
+            [q] = self.embedder.embed([query], kind="query")
+            items = [(f["id"], semantic.unpack(f["embedding"])) for f in others if f["embedding"]]
+            best = {fid for _, fid in semantic.rank(q, items, TOP_FACTS)}
+            chosen = [f for f in others if f["id"] in best]
+        except Exception:
+            # Ollama down or the embedding model missing: fall back to the newest facts.
+            chosen = others[-TOP_FACTS:]
+        return pinned + chosen
+
+    def embed_missing_facts(self, facts: list[dict] | None = None) -> int:
+        todo = [f for f in (facts if facts is not None else self.memory.fact_vectors()) if not f["embedding"]]
+        if not todo or not self.embedder:
+            return 0
+        # Facts are stored subject-less ("Is vegan"); naming the subject makes them
+        # much easier to match ("what should I cook?" finds it).
+        texts = [f"The user {f['text']}" for f in todo]
+        for f, vec in zip(todo, self.embedder.embed(texts), strict=True):
+            f["embedding"] = semantic.pack(vec)
+            self.memory.set_fact_embedding(f["id"], f["embedding"])
+        return len(todo)
+
+    def system_prompt(self, local: bool, query: str = "") -> str:
+        facts = "\n".join(f"- {f['text']}" for f in self.relevant_facts(query)) or "- (nothing yet)"
         prompt = PERSONA.format(
             user=self.cfg.user_name,
             now=datetime.datetime.now().strftime("%A %d %B %Y, %H:%M"),
@@ -87,8 +130,12 @@ class Brain:
         }
 
     def warm_up(self) -> None:
-        """Load the local model into memory so the first reply is fast."""
+        """Load the local model into memory so the first reply is fast, and embed any new facts."""
         self.local.generate(model=self.cfg.local_model, prompt="", keep_alive="30m")
+        try:
+            self.embed_missing_facts()
+        except Exception:
+            pass  # the embedding model may not be pulled yet; facts fall back to newest-first
 
     # ---- main entry --------------------------------------------------------
     def respond(self, text: str, preface: str = "") -> Iterator[dict]:
@@ -112,14 +159,18 @@ class Brain:
 
         if preface:
             reply = f"{preface}\n\n{reply}"
-        self.memory.add_message("assistant", reply, route=used)
+        reason = r.reason
+        if used != r.target:
+            reason = "escalated by local brain" if used == "cloud" else "cloud fallback"
+        self.memory.add_message("assistant", reply, route=used, reason=reason)
         yield {"type": "done", "route": used, "text": reply}
 
     # ---- brains ------------------------------------------------------------
     def _cloud(self, messages: list[dict]):
         reply = ""
         try:
-            for piece in self.cloud.stream(self.system_prompt(local=False), messages):
+            for piece in self.cloud.stream(self.system_prompt(local=False, query=messages[-1]["content"]),
+                                           messages):
                 reply += piece
                 yield {"type": "token", "text": piece}
             return reply, "cloud"
@@ -130,7 +181,8 @@ class Brain:
 
     def _local(self, messages: list[dict]):
         use_tools = needs_tools(messages[-1]["content"])
-        msgs = [{"role": "system", "content": self.system_prompt(local=use_tools)}, *messages]
+        msgs = [{"role": "system", "content": self.system_prompt(local=use_tools, query=messages[-1]["content"])},
+                *messages]
         reply = ""
         try:
             for _ in range(MAX_TOOL_ROUNDS):

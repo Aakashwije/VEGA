@@ -9,7 +9,9 @@ from dataclasses import dataclass
 DEEP_HINTS = re.compile(
     r"\b(analy[sz]e|architect\w*|design (a|an|the)|debug|refactor|prove|derive|"
     r"strateg\w*|business plan|compare|trade-?offs?|essay|in[- ]depth|step[- ]by[- ]step|"
-    r"research|optimi[sz]e|algorithm|schema|write (a|an|me) (program|script|app|function))\b",
+    r"research|optimi[sz]e|algorithm|schema|itinerary|cover letter|proofread|translat\w*|"
+    r"draft (a|an|me|the|my)|review my|explain (how|why)|"
+    r"write (me )?(a|an) (\w+ )?(program|script|app|function|essay|story|report|proposal|speech))\b",
     re.IGNORECASE,
 )
 

@@ -11,12 +11,15 @@ CREATE TABLE IF NOT EXISTS messages (
     ts REAL NOT NULL,
     role TEXT NOT NULL,          -- user | assistant
     content TEXT NOT NULL,
-    route TEXT                   -- local | cloud (assistant only)
+    route TEXT,                  -- local | cloud (assistant only)
+    reason TEXT                  -- why the router chose it (assistant only)
 );
 CREATE TABLE IF NOT EXISTS facts (
     id INTEGER PRIMARY KEY,
     ts REAL NOT NULL,
-    text TEXT NOT NULL
+    text TEXT NOT NULL,
+    pinned INTEGER NOT NULL DEFAULT 0,  -- always in the prompt
+    embedding BLOB                      -- float32 vector; NULL until embedded
 );
 CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY,
@@ -26,6 +29,13 @@ CREATE TABLE IF NOT EXISTS notes (
 );
 """
 
+# Columns added after the first release: (table, column, definition).
+MIGRATIONS = [
+    ("messages", "reason", "TEXT"),
+    ("facts", "pinned", "INTEGER NOT NULL DEFAULT 0"),
+    ("facts", "embedding", "BLOB"),
+]
+
 
 class Memory:
     def __init__(self, path: Path):
@@ -34,6 +44,11 @@ class Memory:
         self._lock = threading.Lock()
         with self._lock:
             self._db.executescript(SCHEMA)
+            for table, column, definition in MIGRATIONS:
+                cols = {r["name"] for r in self._db.execute(f"PRAGMA table_info({table})")}
+                if column not in cols:
+                    self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+            self._db.commit()
 
     def _exec(self, sql: str, args: tuple = ()) -> sqlite3.Cursor:
         with self._lock:
@@ -42,10 +57,11 @@ class Memory:
             return cur
 
     # conversation
-    def add_message(self, role: str, content: str, route: str | None = None) -> None:
+    def add_message(self, role: str, content: str, route: str | None = None,
+                    reason: str | None = None) -> None:
         self._exec(
-            "INSERT INTO messages (ts, role, content, route) VALUES (?, ?, ?, ?)",
-            (time.time(), role, content, route),
+            "INSERT INTO messages (ts, role, content, route, reason) VALUES (?, ?, ?, ?, ?)",
+            (time.time(), role, content, route, reason),
         )
 
     def recent_messages(self, limit: int = 20) -> list[dict]:
@@ -53,6 +69,10 @@ class Memory:
             "SELECT * FROM messages ORDER BY id DESC LIMIT ?", (limit,)
         ).fetchall()
         return [dict(r) for r in reversed(rows)]
+
+    def messages_since(self, ts: float) -> list[dict]:
+        rows = self._exec("SELECT * FROM messages WHERE ts >= ? ORDER BY id", (ts,)).fetchall()
+        return [dict(r) for r in rows]
 
     def clear_messages(self) -> None:
         self._exec("DELETE FROM messages")
@@ -70,13 +90,26 @@ class Memory:
         ).lastrowid
 
     def facts(self) -> list[dict]:
-        return [dict(r) for r in self._exec("SELECT * FROM facts ORDER BY id")]
+        return [dict(r) for r in self._exec("SELECT id, ts, text, pinned FROM facts ORDER BY id")]
+
+    def fact_vectors(self) -> list[dict]:
+        """Facts with their stored embedding (bytes, or None if not embedded yet)."""
+        return [dict(r) for r in self._exec("SELECT id, ts, text, pinned, embedding FROM facts ORDER BY id")]
+
+    def set_fact_embedding(self, fact_id: int, blob: bytes) -> None:
+        self._exec("UPDATE facts SET embedding = ? WHERE id = ?", (blob, fact_id))
 
     def update_fact(self, fact_id: int, text: str) -> bool:
         text = text.strip()
         if not text:
             return False
-        return self._exec("UPDATE facts SET text = ? WHERE id = ?", (text, fact_id)).rowcount > 0
+        # The old embedding describes the old text.
+        return self._exec("UPDATE facts SET text = ?, embedding = NULL WHERE id = ?",
+                          (text, fact_id)).rowcount > 0
+
+    def set_fact_pinned(self, fact_id: int, pinned: bool) -> bool:
+        return self._exec("UPDATE facts SET pinned = ? WHERE id = ?",
+                          (1 if pinned else 0, fact_id)).rowcount > 0
 
     def delete_fact(self, fact_id: int) -> bool:
         return self._exec("DELETE FROM facts WHERE id = ?", (fact_id,)).rowcount > 0
