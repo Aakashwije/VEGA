@@ -45,7 +45,8 @@ class Brain:
         self.local = ollama.Client(host=cfg.ollama_host)
         self.cloud = make_cloud(cfg)
         self.tools = Toolbox(self.memory, confirm, cloud_available=self.cloud is not None,
-                             search_backends=cfg.search_backends)
+                             search_backends=cfg.search_backends, city=cfg.city,
+                             user_name=cfg.user_name)
 
     # ---- prompts & history -------------------------------------------------
     def system_prompt(self, local: bool) -> str:
@@ -81,7 +82,8 @@ class Brain:
         self.local.generate(model=self.cfg.local_model, prompt="", keep_alive="30m")
 
     # ---- main entry --------------------------------------------------------
-    def respond(self, text: str) -> Iterator[dict]:
+    def respond(self, text: str, preface: str = "") -> Iterator[dict]:
+        """Answer `text`. A `preface` (e.g. the morning briefing) is said first, before the reply."""
         r = route(text, cloud_available=self.cloud is not None)
         if not r.text:
             return
@@ -90,11 +92,17 @@ class Brain:
 
         if r.target == "cloud":
             yield {"type": "route", "target": "cloud", "reason": r.reason, "model": self.cloud.label}
+            if preface:
+                yield {"type": "token", "text": preface + "\n\n"}
             reply, used = yield from self._cloud(messages)
         else:
             yield {"type": "route", "target": "local", "reason": r.reason, "model": self.cfg.local_model}
+            if preface:
+                yield {"type": "token", "text": preface + "\n\n"}
             reply, used = yield from self._local(messages)
 
+        if preface:
+            reply = f"{preface}\n\n{reply}"
         self.memory.add_message("assistant", reply, route=used)
         yield {"type": "done", "route": used, "text": reply}
 

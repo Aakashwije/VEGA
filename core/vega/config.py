@@ -31,6 +31,10 @@ class Config:
     speak_all: bool  # also speak replies to typed messages
     # web
     search_backends: tuple[str, ...]  # ddgs engines, tried in order; empty = no web search
+    # briefing
+    city: str            # home city for weather
+    briefing: bool       # speak a briefing on the first voice request of the morning
+    briefing_until: int  # hour after which the morning briefing is skipped
 
     @property
     def models_dir(self) -> Path:
@@ -67,4 +71,7 @@ def load_config() -> Config:
         say_voice=os.getenv("VEGA_SAY_VOICE", "Daniel"),
         speak_all=_on("VEGA_SPEAK_ALL"),
         search_backends=_list(os.getenv("VEGA_SEARCH", "duckduckgo,google,yahoo")),
+        city=os.getenv("VEGA_CITY", "").strip(),
+        briefing=_on("VEGA_BRIEFING", "on"),
+        briefing_until=int(os.getenv("VEGA_BRIEFING_UNTIL", "12")),
     )

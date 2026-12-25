@@ -1844,3 +1844,11 @@ kbd {
   .msg-user, .msg-vega { max-width: 100%; }
   .msg-actions { opacity: 1; }
 }
+
+/* ── Briefing card ── */
+.briefing-greeting { margin: 2px 0 10px; font-size: 13.5px; }
+.briefing-greeting .muted-text { font-size: 12px; margin-left: 4px; }
+.briefing-row { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; margin-top: 6px; }
+.briefing-row svg { flex: none; margin-top: 2px; }
+.briefing-events { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.briefing-events .mono { color: var(--muted); font-size: 11.5px; margin-right: 4px; }
