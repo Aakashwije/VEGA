@@ -167,7 +167,9 @@ def test_address_is_separate_from_the_name(tmp_path, monkeypatch):
     monkeypatch.setattr(brain_mod, "make_cloud", lambda cfg: None)
     b = brain_mod.Brain(load_config(), confirm=lambda *_: False)
     prompt = b.system_prompt(local=True, query="hi")
-    assert "Aakash's personal AI assistant" in prompt and "Address the user as sir" in prompt
+    assert "Aakash's personal AI assistant" in prompt and "Address the user as sir, the way a butler would, never by their first name" in prompt
 
     monkeypatch.delenv("VEGA_ADDRESS")
     assert load_config().address == "Aakash", "without VEGA_ADDRESS, VEGA uses the name"
+    b = brain_mod.Brain(load_config(), confirm=lambda *_: False)
+    assert "never by their first name" not in b.system_prompt(local=True, query="hi")
