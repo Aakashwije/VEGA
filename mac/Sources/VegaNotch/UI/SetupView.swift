@@ -110,7 +110,9 @@ struct SetupView: View {
             case .install:
                 Button(state.isOK ? "Change…" : "Choose…") { model.chooseFolder() }
             case .core:
-                if model.supervisor.install != nil, model.supervisor.phase != .external {
+                if model.supervisor.phase == .needsAccess {
+                    Button("Open Settings") { model.openFolderSettings() }
+                } else if model.supervisor.install != nil, model.supervisor.phase != .external {
                     Button(state.isOK ? "Restart" : "Start") { model.restartCore() }
                 }
             case .ollama:

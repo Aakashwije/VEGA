@@ -70,4 +70,21 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(SetupChecks.restartDelay(afterCrashes: 4), 16)
         XCTAssertEqual(SetupChecks.restartDelay(afterCrashes: 10), 60)
     }
+
+    func testFolderAccessReadsWithoutBlockingTheCaller() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("__main__.py")
+        try Data("print('hi')".utf8).write(to: file)
+
+        let readable = await FolderAccess.check(file)
+        XCTAssertEqual(readable, .granted)
+        let missing = await FolderAccess.check(dir.appendingPathComponent("nope.py"))
+        XCTAssertEqual(missing, .granted, "a missing file isn't an access problem")
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: file.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path) }
+        XCTAssertEqual(FolderAccess.read(file), .denied)
+    }
 }

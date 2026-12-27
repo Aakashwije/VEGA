@@ -17,11 +17,15 @@ final class CoreSupervisor {
         case starting
         case running
         case restarting(Double)
+        case needsAccess   // waiting for the user to let VEGA read its folder (e.g. in ~/Documents)
         case failed(String)
     }
 
     private(set) var phase: Phase = .idle
     private(set) var install: VegaInstall?
+    /// VEGA may read its folder. Until then nothing touches it on the main thread: in a
+    /// protected folder like ~/Documents, the first read waits on a macOS prompt.
+    private(set) var folderReadable = false
 
     @ObservationIgnored private let baseURL: URL
     @ObservationIgnored private var process: Process?
@@ -29,6 +33,7 @@ final class CoreSupervisor {
     @ObservationIgnored private var quickCrashes = 0
     @ObservationIgnored private var startedAt = Date.distantPast
     @ObservationIgnored private var restartTask: Task<Void, Never>?
+    @ObservationIgnored private var launchTask: Task<Void, Never>?
 
     init(baseURL: URL) {
         self.baseURL = baseURL
@@ -40,6 +45,7 @@ final class CoreSupervisor {
     func setInstall(_ install: VegaInstall) {
         UserDefaults.standard.set(install.root.path, forKey: VegaInstall.defaultsKey)
         self.install = install
+        folderReadable = false
     }
 
     /// Start Core unless something is already answering on the Core port.
@@ -54,6 +60,7 @@ final class CoreSupervisor {
 
     func restart() {
         restartTask?.cancel()
+        launchTask?.cancel()
         if let process, process.isRunning {
             stopping = true
             process.terminationHandler = nil
@@ -69,6 +76,7 @@ final class CoreSupervisor {
     func stop() {
         stopping = true
         restartTask?.cancel()
+        launchTask?.cancel()
         guard let process, process.isRunning else { return }
         process.terminate()
         // Give uvicorn a moment to shut down cleanly before the app exits.
@@ -84,6 +92,11 @@ final class CoreSupervisor {
     private func launch() {
         guard let install else {
             phase = .failed("VEGA folder not found")
+            return
+        }
+        guard folderReadable else {
+            phase = .starting
+            launchTask = Task { [weak self] in await self?.awaitFolderAccess(install) }
             return
         }
         let fm = FileManager.default
@@ -118,6 +131,26 @@ final class CoreSupervisor {
         } catch {
             phase = .failed("Couldn't start Core: \(error.localizedDescription)")
         }
+    }
+
+    /// Read a file in the VEGA folder off the main thread, then launch. If macOS is asking
+    /// the user first, say so instead of freezing the app while the prompt is up.
+    private func awaitFolderAccess(_ install: VegaInstall) async {
+        let probe = install.coreDir.appendingPathComponent("vega/__main__.py")
+        let slow = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled { self?.phase = .needsAccess }
+        }
+        let access = await FolderAccess.check(probe)
+        slow.cancel()
+        guard !Task.isCancelled, install == self.install else { return }
+        if access == .denied {
+            phase = .failed("VEGA isn't allowed to read \(install.root.lastPathComponent). Turn it on in "
+                            + "System Settings › Privacy & Security › Files and Folders")
+            return
+        }
+        folderReadable = true
+        launch()
     }
 
     private func awaitReady() async {

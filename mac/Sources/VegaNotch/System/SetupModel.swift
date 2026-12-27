@@ -44,8 +44,9 @@ final class SetupModel {
         states[.install] = .ok(install.root.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
         states[.core] = coreState()
 
-        let model = install.localModel
-        if let tags = await ollamaTags(install) {
+        let readable = supervisor.folderReadable  // never read the folder while macOS is asking
+        let model = readable ? install.localModel : "qwen3.5:4b"
+        if let tags = await ollamaTags(readable ? install : nil) {
             states[.ollama] = .ok("Running")
             if jobs[.model] == nil {
                 states[.model] = SetupChecks.modelInstalled(tagsJSON: tags, model: model)
@@ -58,7 +59,9 @@ final class SetupModel {
             states[.model] = .missing("Needs Ollama running")
         }
 
-        if jobs[.voice] == nil {
+        if !readable {
+            states[.voice] = .missing("Needs permission to read the VEGA folder")
+        } else if jobs[.voice] == nil {
             states[.voice] = SetupChecks.voiceModelsPresent(in: install.kokoroDir)
                 ? .ok("Whisper + Kokoro")
                 : .missing("Not downloaded (~300 MB). VEGA uses the macOS voice until then")
@@ -73,6 +76,8 @@ final class SetupModel {
         case .external: return .ok("Running · started outside the app")
         case .starting: return .working("Starting…")
         case .restarting(let delay): return .working("Exited. Restarting in \(Int(delay)) s")
+        case .needsAccess: return .missing("Waiting for permission to read the VEGA folder. Click Allow in "
+                                           + "the macOS prompt, or turn VEGA on under Files and Folders")
         case .failed(let message): return .missing(message)
         case .idle: return client?.connected == true ? .ok("Running") : .missing("Not running")
         }
@@ -86,8 +91,8 @@ final class SetupModel {
         }
     }
 
-    private func ollamaTags(_ install: VegaInstall) async -> Data? {
-        let host = install.env()["OLLAMA_HOST"].flatMap { $0.isEmpty ? nil : $0 } ?? "http://localhost:11434"
+    private func ollamaTags(_ install: VegaInstall?) async -> Data? {
+        let host = install?.env()["OLLAMA_HOST"].flatMap { $0.isEmpty ? nil : $0 } ?? "http://localhost:11434"
         guard let url = URL(string: host)?.appendingPathComponent("api/tags") else { return nil }
         var req = URLRequest(url: url)
         req.timeoutInterval = 1.5
@@ -122,6 +127,10 @@ final class SetupModel {
     func restartCore() {
         supervisor.restart()
         Task { await refresh() }
+    }
+
+    func openFolderSettings() {
+        NSWorkspace.shared.open(FolderAccess.settingsURL)
     }
 
     func openLog() {
@@ -189,7 +198,8 @@ final class SetupModel {
         proc.executableURL = exe
         proc.arguments = args
         proc.currentDirectoryURL = cwd
-        if let log = supervisor.install?.logFile, let handle = try? FileHandle(forWritingTo: log) {
+        if supervisor.folderReadable, let log = supervisor.install?.logFile,
+           let handle = try? FileHandle(forWritingTo: log) {
             handle.seekToEndOfFile()
             proc.standardOutput = handle
             proc.standardError = handle
