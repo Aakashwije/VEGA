@@ -55,11 +55,12 @@ def capture_screen(max_edge: int = MAX_EDGE) -> bytes:
         return shot.read_bytes()
 
 
-def ask_local(client, model: str, question: str, image: bytes, keep_alive: str = "4h") -> str:
+def ask_local(client, model: str, question: str, image: bytes, keep_alive: str = "4h",
+              num_ctx: int = 8192) -> str:
     resp = client.chat(
         model=model,
         messages=[{"role": "user", "content": VISION_PROMPT.format(question=question), "images": [image]}],
-        think=False, keep_alive=keep_alive, options={"num_ctx": 8192},
+        think=False, keep_alive=keep_alive, options={"num_ctx": num_ctx},
     )
     return resp.message.content.strip()
 
