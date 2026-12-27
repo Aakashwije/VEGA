@@ -48,6 +48,8 @@ def install_voice_stub() -> None:
     if "vega.voice" not in sys.modules:
         mod = types.ModuleType("vega.voice")
         mod.VoiceLoop = _StubVoiceLoop  # type: ignore[attr-defined]
+        # Submodules (the chunker, the audio helpers) still import from the real package.
+        mod.__path__ = [str(Path(__file__).resolve().parents[1] / "vega" / "voice")]  # type: ignore[attr-defined]
         sys.modules["vega.voice"] = mod
 
 

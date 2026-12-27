@@ -16,7 +16,7 @@ import time
 from typing import Callable
 
 from ..config import Config
-from .audio import Mic, Segmenter, chime
+from .audio import Mic, Segmenter
 from .stt import STT
 from .tts import TTS, SentenceBuffer
 
@@ -57,6 +57,9 @@ class VoiceLoop:
         self._sentences = SentenceBuffer()
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
+        self._stt_lock = threading.Lock()
+        # Load speech recognition now, not on the first push-to-talk.
+        threading.Thread(target=self._load_stt, daemon=True, name="vega-stt-load").start()
 
     # ---- control (any thread) ----------------------------------------------
     @property
@@ -71,8 +74,9 @@ class VoiceLoop:
         self._thread.start()
 
     def stop(self) -> None:
+        """Shut down: release the mic and the speaker helpers."""
         self._stop.set()
-        self.tts.stop()
+        self.tts.close()
 
     def set_wake(self, enabled: bool) -> None:
         self.wake_enabled = enabled
@@ -103,6 +107,8 @@ class VoiceLoop:
             self._awaiting_voice = False
             self._muted_turn = False
             self._sentences = SentenceBuffer()
+            if self._speak_turn:
+                self.tts.warm()  # open the speaker while the brain thinks
         elif not self._speak_turn or self._muted_turn:
             return
         elif t == "token":
@@ -140,24 +146,41 @@ class VoiceLoop:
         return not (self.wake_enabled or speaking or self.mode == "listening"
                     or self._awaiting_voice or self._speak_turn)
 
+    def _load_stt(self) -> None:
+        with self._stt_lock:
+            if self.stt is None:
+                try:
+                    self.stt = STT(self.cfg.stt_model, self.cfg.models_dir)
+                except Exception:
+                    pass  # _run reports it if voice is actually used
+
     def _run(self) -> None:
         self._set_state("loading")
         try:
+            self._load_stt()
             if self.stt is None:
                 self.stt = STT(self.cfg.stt_model, self.cfg.models_dir)
             self.mic = Mic()
             self.mic.start()
-        except Exception as e:
+        except Exception as e:  # MicUnavailable, or STT failing to load
+            self.mic = None
             self.on_state({**self.status(), "state": "error", "error": str(e)})
             self.state = "off"
             return
         seg = Segmenter()
         idle_since = time.monotonic()
-        if self.mode != "listening":
+        if self.mode == "listening":
+            # The mic is live only now: give the full window from here.
+            self.deadline = max(self.deadline, time.monotonic() + LISTEN_WINDOW / 2)
+            self._set_state("listening")
+        else:
             self._set_state(self._idle_state())
 
         try:
             while not self._stop.is_set():
+                if self.mic.failed:
+                    self.on_state({**self.status(), "state": "error", "error": self.mic.error})
+                    break
                 frame = self.mic.read(0.3)
                 speaking = self.tts.speaking
                 now = time.monotonic()
@@ -210,7 +233,7 @@ class VoiceLoop:
                 return
             text = text[m.end():].strip(" ,.!?")
             if len(text.split()) < 2:  # just "Hey Vega": acknowledge and listen
-                chime()
+                self.tts.chime()
                 self._listen(LISTEN_WINDOW)
                 return
 

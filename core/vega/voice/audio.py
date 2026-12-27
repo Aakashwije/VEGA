@@ -1,38 +1,58 @@
-"""Microphone capture and an energy-based voice activity detector."""
+"""Microphone capture (in a helper process) and an energy-based voice activity detector."""
 
 import collections
+import os
 import queue
+import subprocess
+import sys
+import threading
+import time
 
 import numpy as np
-import sounddevice as sd
 
-SAMPLE_RATE = 16000
-FRAME = 480            # 30 ms at 16 kHz
+from .capture import FRAME_BYTES
+from .output import CORE_DIR
+
 FRAME_MS = 30
+MAX_QUICK_FAILURES = 3
+
+
+class MicUnavailable(Exception):
+    pass
 
 
 class Mic:
-    """Continuous 16 kHz mono capture, delivered as 30 ms float32 frames."""
+    """Continuous 16 kHz mono capture, delivered as 30 ms float32 frames.
 
-    def __init__(self):
+    The audio comes from `python -m vega.voice.capture`; when that exits
+    (headphones disconnected, default input changed) a new one takes over on
+    the current device, with at most a fraction of a second missing.
+    """
+
+    def __init__(self, cmd: list[str] | None = None):
+        self._cmd = cmd or [sys.executable, "-m", "vega.voice.capture"]
         self._frames: queue.Queue[np.ndarray] = queue.Queue(maxsize=2000)
-        self._stream = sd.InputStream(
-            samplerate=SAMPLE_RATE, channels=1, dtype="float32",
-            blocksize=FRAME, callback=self._callback,
-        )
+        self._proc: subprocess.Popen | None = None
+        self._running = False
+        self._live = threading.Event()  # audio is arriving
+        self._failures = 0
+        self.error = ""
+        self.restarts = 0
 
-    def _callback(self, indata, frames, time, status):
-        try:
-            self._frames.put_nowait(indata[:, 0].copy())
-        except queue.Full:
-            pass  # consumer is behind; dropping audio beats blocking the audio thread
-
-    def start(self) -> None:
-        self._stream.start()
+    def start(self, timeout: float = 6.0) -> None:
+        """Start capturing; returns once audio arrives. Raises MicUnavailable if it can't."""
+        self._running = True
+        self._spawn()
+        if not self._live.wait(timeout) or self.failed:
+            self.stop()
+            raise MicUnavailable(self.error or "the microphone didn't start")
 
     def stop(self) -> None:
-        self._stream.stop()
-        self._stream.close()
+        self._running = False
+        proc, self._proc = self._proc, None
+        if proc and proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=2)
 
     def read(self, timeout: float = 0.5) -> np.ndarray | None:
         try:
@@ -43,6 +63,50 @@ class Mic:
     def drain(self) -> None:
         while not self._frames.empty():
             self._frames.get_nowait()
+
+    def _spawn(self) -> None:
+        self._live.clear()
+        self._proc = subprocess.Popen(
+            self._cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+            env={**os.environ, "PYTHONPATH": CORE_DIR}, cwd=CORE_DIR,
+        )
+        threading.Thread(target=self._pump, args=(self._proc,), daemon=True, name="vega-mic").start()
+
+    def _pump(self, proc: subprocess.Popen) -> None:
+        started = time.monotonic()
+        while True:
+            data = proc.stdout.read(FRAME_BYTES)
+            if len(data) < FRAME_BYTES:
+                break
+            self._live.set()
+            try:
+                self._frames.put_nowait(np.frombuffer(data, dtype=np.float32))
+            except queue.Full:
+                pass  # the consumer is behind; dropping audio beats stalling
+        code = proc.wait()
+        err = proc.stderr.read().decode(errors="replace").strip()
+        if not self._running or proc is not self._proc:
+            return
+        if code != 0 and time.monotonic() - started < 3:
+            self._failures += 1
+        elif code != 0:
+            self._failures = 1
+        if err:
+            self.error = err.splitlines()[-1]
+        if self._failures >= MAX_QUICK_FAILURES:
+            self._running = False
+            self.error = self.error or "the microphone keeps failing"
+            self._live.set()  # wake start() so it can report the error
+            return
+        if code != 0:
+            time.sleep(0.2 * self._failures)
+        if self._running:
+            self.restarts += 1
+            self._spawn()
+
+    @property
+    def failed(self) -> bool:
+        return not self._running and bool(self.error)
 
 
 def level_db(frame: np.ndarray) -> float:
@@ -57,7 +121,7 @@ class Segmenter:
     at speech onset and ("end", audio) when an utterance is complete.
     """
 
-    def __init__(self, end_ms=700, preroll_ms=300, max_s=15.0, min_ms=350, onset_frames=3):
+    def __init__(self, end_ms=600, preroll_ms=300, max_s=15.0, min_ms=350, onset_frames=3):
         self.end_frames = end_ms // FRAME_MS
         self.max_frames = int(max_s * 1000 // FRAME_MS)
         self.min_frames = min_ms // FRAME_MS
@@ -101,11 +165,10 @@ class Segmenter:
         return None, None
 
 
-def chime() -> None:
-    """A soft two-note acknowledgement, played without blocking."""
-    sr = 24000
+def chime_samples(sr: int = 24000) -> np.ndarray:
+    """A soft two-note acknowledgement."""
     def tone(freq, ms):
         t = np.arange(int(sr * ms / 1000)) / sr
         env = np.minimum(1, t * 80) * np.exp(-t * 9)
         return 0.18 * env * np.sin(2 * np.pi * freq * t)
-    sd.play(np.concatenate([tone(880, 110), tone(1320, 180)]).astype(np.float32), sr)
+    return np.concatenate([tone(880, 110), tone(1320, 180)]).astype(np.float32)
