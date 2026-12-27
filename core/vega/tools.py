@@ -68,8 +68,9 @@ class Toolbox:
             return fn
         return deco
 
-    def schemas(self) -> list[dict]:
-        return [t.schema() for t in self.tools.values()]
+    def schemas(self, names: set[str] | None = None) -> list[dict]:
+        """Schemas for every tool, or only those in `names`."""
+        return [t.schema() for t in self.tools.values() if names is None or t.name in names]
 
     def call(self, name: str, args: dict[str, Any]) -> str:
         tool = self.tools.get(name)
