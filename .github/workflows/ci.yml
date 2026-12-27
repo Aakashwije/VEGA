@@ -142,10 +142,37 @@ jobs:
         working-directory: dashboard
         run: npm audit --audit-level=high
 
+  mac-app:
+    name: Mac App · Build, Test & Package
+    runs-on: macos-15
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mac
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Swift build
+        run: swift build
+
+      - name: XCTest suite
+        run: swift test
+
+      - name: Package VEGA.app and disk image
+        run: ./Scripts/make-dmg.sh
+
+      - name: Upload disk image
+        uses: actions/upload-artifact@v7
+        with:
+          name: vega-mac-dmg
+          path: mac/build/*.dmg
+          retention-days: 7
+
   ci-gate:
     name: CI Gate
     runs-on: ubuntu-latest
-    needs: [dashboard-quality, core-quality, security-audit]
+    needs: [dashboard-quality, core-quality, security-audit, mac-app]
     if: always()
     steps:
       - name: Evaluate pipeline gate
@@ -156,10 +183,12 @@ jobs:
           echo "| Dashboard (Lint, Types, Tests, Bundle Budget) | \`${{ needs.dashboard-quality.result }}\` |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Core (Python 3.12 & 3.13, Ruff, Pytest, Coverage) | \`${{ needs.core-quality.result }}\` |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Security (Gitleaks, Bandit SAST, npm & pip audit) | \`${{ needs.security-audit.result }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Mac App (Swift build, XCTest, DMG) | \`${{ needs.mac-app.result }}\` |" >> "$GITHUB_STEP_SUMMARY"
 
           if [ "${{ needs.dashboard-quality.result }}" != "success" ] || \
              [ "${{ needs.core-quality.result }}" != "success" ] || \
-             [ "${{ needs.security-audit.result }}" != "success" ]; then
+             [ "${{ needs.security-audit.result }}" != "success" ] || \
+             [ "${{ needs.mac-app.result }}" != "success" ]; then
             echo "::error::One or more required CI checks failed."
             exit 1
           fi

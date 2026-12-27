@@ -42,6 +42,29 @@ cd core && ../.venv/bin/python -m vega chat
 cd core && ../.venv/bin/python -m vega      # http://127.0.0.1:7777
 ```
 
+### Mac app
+
+```bash
+cd mac && ./Scripts/make-dmg.sh      # → mac/build/VEGA-<version>.dmg
+```
+
+Open the disk image and drag **VEGA** to Applications. The first time, right-click VEGA → **Open**: the app is signed ad hoc, not notarized.
+
+VEGA.app starts VEGA Core for you, restarts it if it crashes and stops it when you quit, so you no longer need a terminal. It runs Core from the repo it was built in (override with `VEGA_HOME`). On first launch a setup window checks each piece and offers a one-click fix:
+
+| Check | Fix |
+|---|---|
+| VEGA folder | Choose the repo folder (needs `core/` and `.venv/`) |
+| VEGA Core | Start / restart, open the log (`data/logs/core.log`) |
+| Ollama | Start it, or link to the download |
+| Local model | `ollama pull` the model from `.env` |
+| Voice models | Runs `voice-setup` (~300 MB) |
+| Microphone | Asks macOS for access |
+
+Turn on **Open VEGA at login** there to have it always running. Reopen the window any time from the menu bar: **Setup & Status…** (⌘,).
+
+Because Core runs as VEGA.app's child, macOS asks for microphone, screen and automation access in VEGA's name, once. If Core is already running (for example from a terminal), the app just connects to it.
+
 ### Dashboard
 
 ```bash
@@ -121,5 +144,6 @@ core/vega/      Python backend (FastAPI)
   cli.py        terminal chat
   voice/        mic + VAD, Whisper STT, Kokoro TTS, wake word & barge-in loop
 dashboard/      React + Vite web dashboard
+mac/            native macOS app (SwiftUI + AppKit): notch, menu bar, Core supervisor, setup
 assets/         logo, app icon, menu-bar template icon
 ```
