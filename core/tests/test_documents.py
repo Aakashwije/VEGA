@@ -131,5 +131,6 @@ def test_brain_adds_matching_passages_to_the_prompt(tmp_path, monkeypatch):
     lease = tmp_path / "lease.txt"
     lease.write_text(LEASE)
     b.docs.add_file(lease)
-    assert "cat or dog" in b.system_prompt(local=True, query="can I keep a cat?")
-    assert "Passages from the user's own documents" not in b.system_prompt(local=True, query="hello there")
+    assert "cat or dog" in b.context_note("can I keep a cat?")
+    assert "Passages from the user's own documents" not in b.context_note("hello there")
+    assert "cat or dog" not in b.system_prompt(), "passages vary per request, so they stay out of the fixed part"

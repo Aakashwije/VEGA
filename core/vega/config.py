@@ -16,6 +16,7 @@ class Config:
     address: str  # how VEGA addresses the user, e.g. "sir"; defaults to their name
     local_model: str
     keep_alive: str  # how long Ollama keeps models loaded after the last request
+    num_ctx: int     # context window for every local call; a different size reloads the model
     ollama_host: str
     cloud_provider: str  # none | anthropic | openai
     cloud_model: str
@@ -63,6 +64,7 @@ def load_config() -> Config:
         address=os.getenv("VEGA_ADDRESS", "").strip() or user_name,
         local_model=os.getenv("VEGA_LOCAL_MODEL", "qwen3.5:4b"),
         keep_alive=os.getenv("VEGA_KEEP_ALIVE", "4h").strip(),
+        num_ctx=int(os.getenv("VEGA_NUM_CTX", "8192")),
         ollama_host=os.getenv("OLLAMA_HOST", "http://localhost:11434"),
         cloud_provider=os.getenv("VEGA_CLOUD_PROVIDER", "none").strip().lower(),
         cloud_model=os.getenv("VEGA_CLOUD_MODEL", "claude-sonnet-5-5"),
