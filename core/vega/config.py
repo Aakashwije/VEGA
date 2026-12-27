@@ -13,7 +13,9 @@ load_dotenv(ROOT / ".env")
 @dataclass(frozen=True)
 class Config:
     user_name: str
+    address: str  # how VEGA addresses the user, e.g. "sir"; defaults to their name
     local_model: str
+    keep_alive: str  # how long Ollama keeps models loaded after the last request
     ollama_host: str
     cloud_provider: str  # none | anthropic | openai
     cloud_model: str
@@ -55,9 +57,12 @@ def _list(value: str) -> tuple[str, ...]:
 def load_config() -> Config:
     data_dir = Path(os.getenv("VEGA_DATA_DIR", ROOT / "data"))
     data_dir.mkdir(parents=True, exist_ok=True)
+    user_name = os.getenv("VEGA_USER_NAME", "sir")
     return Config(
-        user_name=os.getenv("VEGA_USER_NAME", "sir"),
+        user_name=user_name,
+        address=os.getenv("VEGA_ADDRESS", "").strip() or user_name,
         local_model=os.getenv("VEGA_LOCAL_MODEL", "qwen3.5:4b"),
+        keep_alive=os.getenv("VEGA_KEEP_ALIVE", "4h").strip(),
         ollama_host=os.getenv("OLLAMA_HOST", "http://localhost:11434"),
         cloud_provider=os.getenv("VEGA_CLOUD_PROVIDER", "none").strip().lower(),
         cloud_model=os.getenv("VEGA_CLOUD_MODEL", "claude-sonnet-5-5"),

@@ -139,7 +139,7 @@ async def run_turn(text: str, source: str = "text") -> None:
                 # First thing you say to VEGA in the morning gets the briefing first.
                 if source == "voice" and cfg.briefing and schedule.due():
                     schedule.mark_done()
-                    preface = briefing.compose(cfg.user_name, cfg.city, brain.memory)["text"]
+                    preface = briefing.compose(cfg.address, cfg.city, brain.memory)["text"]
                 for ev in brain.respond(text, preface=preface):
                     loop.call_soon_threadsafe(queue.put_nowait, ev)
             except Exception as e:
@@ -377,7 +377,7 @@ def tools():
 def get_briefing():
     """Today's briefing: greeting, weather, calendar, to-dos and the spoken text."""
     # Never triggers the macOS calendar prompt; asking VEGA about the calendar does.
-    return briefing.compose(cfg.user_name, cfg.city, brain.memory)
+    return briefing.compose(cfg.address, cfg.city, brain.memory)
 
 
 @app.get("/api/voice")

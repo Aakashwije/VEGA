@@ -156,3 +156,20 @@ def test_router_report_pairs_turns_and_flags_router_misses(tmp_memory):
     assert s["total"] == 4 and s["local"] == 2 and s["cloud"] == 2 and s["fallbacks"] == 1
     assert s["escalated"] == [log[1][0], log[2][0]]
     assert s["missed_by_router"] == [log[1][0]], "'refactor' already routes to the cloud"
+
+
+def test_address_is_separate_from_the_name(tmp_path, monkeypatch):
+    from vega import brain as brain_mod
+
+    monkeypatch.setenv("VEGA_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("VEGA_USER_NAME", "Aakash")
+    monkeypatch.setenv("VEGA_ADDRESS", "sir")
+    monkeypatch.setattr(brain_mod, "make_cloud", lambda cfg: None)
+    b = brain_mod.Brain(load_config(), confirm=lambda *_: False)
+    prompt = b.system_prompt(local=True, query="hi")
+    assert "Aakash's personal AI assistant" in prompt and "Address the user as sir, the way a butler would, never by their first name" in prompt
+
+    monkeypatch.delenv("VEGA_ADDRESS")
+    assert load_config().address == "Aakash", "without VEGA_ADDRESS, VEGA uses the name"
+    b = brain_mod.Brain(load_config(), confirm=lambda *_: False)
+    assert "never by their first name" not in b.system_prompt(local=True, query="hi")

@@ -1,7 +1,7 @@
 """Unit tests for VEGA request routing heuristics and explicit overrides."""
 
 import pytest
-from vega.router import needs_tools, route
+from vega.router import ALWAYS_TOOLS, TOOL_GROUPS, needs_tools, route, select_tools
 
 
 def test_forced_local_override():
@@ -87,3 +87,45 @@ ROUTES = [
 @pytest.mark.parametrize("text,target", ROUTES)
 def test_realistic_routing(text, target):
     assert route(text, cloud_available=True).target == target
+
+
+# Only the tools a request could need are offered; the local model reads every schema it's given.
+TOOL_PICKS = [
+    ("set a timer for 5 minutes", {"set_timer"}),
+    ("remind me to call mum at 6", {"add_reminder"}),
+    ("what's the weather like tomorrow", {"weather", "calendar"}),
+    ("play some lofi on spotify", {"spotify_play"}),
+    ("turn the volume down a bit", {"adjust_volume"}),
+    ("what's on my screen", {"look_at_screen"}),
+    ("who won the match last night", {"web_search"}),
+    ("what does my lease say about pets", {"search_documents"}),
+    ("add milk to my to-do list", {"add_note"}),
+    ("good morning, brief me", {"daily_briefing", "weather"}),
+]
+
+
+@pytest.mark.parametrize("text,expected", TOOL_PICKS)
+def test_select_tools_offers_the_right_few(text, expected):
+    picked = select_tools(text)
+    assert expected <= picked
+    assert len(picked) <= 10, f"{text!r} offered {len(picked)} tools"
+
+
+def test_select_tools_always_offers_the_basics():
+    assert set(ALWAYS_TOOLS) <= select_tools("open safari")
+    assert "web_search" not in select_tools("open safari")
+
+
+def test_tool_groups_name_real_tools(tmp_memory):
+    from vega.tools import Toolbox
+
+    toolbox = Toolbox(tmp_memory, confirm=lambda *_: True, cloud_available=True,
+                      search_backends=("duckduckgo",), see=lambda q, i: "", docs=_Docs())
+    named = {n for _, group in TOOL_GROUPS for n in group} | set(ALWAYS_TOOLS)
+    assert named - set(toolbox.tools) == set()
+    assert set(toolbox.tools) - named == set(), "every tool should be reachable from some request"
+    assert [s["function"]["name"] for s in toolbox.schemas({"weather", "remember"})] == ["remember", "weather"]
+
+
+class _Docs:
+    embedder = object()
