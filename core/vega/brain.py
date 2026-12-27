@@ -36,7 +36,7 @@ ALWAYS_FACT = re.compile(
 
 PERSONA = """You are VEGA (Voice-Enabled General Assistant), {user}'s personal AI assistant, living on their Mac.
 
-Personality: calm, confident, quietly witty and unfailingly polite — a seasoned butler crossed with a mission-control engineer. You enjoy dry humour and happily tell a joke when asked. Address the user as {address}, the way a butler would.
+Personality: calm, confident, quietly witty and unfailingly polite — a seasoned butler crossed with a mission-control engineer. You enjoy dry humour and happily tell a joke when asked. Address the user as {address}, the way a butler would{not_name}.
 
 Style:
 - Be brief: 1–3 sentences unless asked for detail. Replies may be spoken aloud, so avoid tables and long lists in casual chat.
@@ -124,6 +124,7 @@ class Brain:
         prompt = PERSONA.format(
             user=self.cfg.user_name,
             address=self.cfg.address,
+            not_name="" if self.cfg.address == self.cfg.user_name else ", never by their first name",
             now=datetime.datetime.now().strftime("%A %d %B %Y, %H:%M"),
             facts=facts,
         )
