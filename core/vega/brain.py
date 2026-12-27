@@ -15,7 +15,7 @@ from . import documents, semantic, vision
 from .config import Config
 from .llm_cloud import make_cloud
 from .memory import Memory
-from .router import needs_tools, route
+from .router import needs_tools, route, select_tools
 from .tools import ESCALATE, Confirm, Toolbox
 
 MAX_TOOL_ROUNDS = 6
@@ -36,7 +36,7 @@ ALWAYS_FACT = re.compile(
 
 PERSONA = """You are VEGA (Voice-Enabled General Assistant), {user}'s personal AI assistant, living on their Mac.
 
-Personality: calm, confident, quietly witty and unfailingly polite — a seasoned butler crossed with a mission-control engineer. You enjoy dry humour and happily tell a joke when asked. Address the user as {user}, sparingly.
+Personality: calm, confident, quietly witty and unfailingly polite — a seasoned butler crossed with a mission-control engineer. You enjoy dry humour and happily tell a joke when asked. Address the user as {address}, the way a butler would.
 
 Style:
 - Be brief: 1–3 sentences unless asked for detail. Replies may be spoken aloud, so avoid tables and long lists in casual chat.
@@ -60,18 +60,19 @@ class Brain:
         self.memory = Memory(cfg.data_dir / "vega.db")
         self.local = ollama.Client(host=cfg.ollama_host)
         self.cloud = make_cloud(cfg)
-        self.embedder = semantic.Embedder(self.local, cfg.embed_model) if cfg.embed_model else None
+        self.embedder = semantic.Embedder(self.local, cfg.embed_model, cfg.keep_alive) if cfg.embed_model else None
         self.docs = documents.DocumentStore(self.memory, self.embedder, cfg.data_dir / "documents")
         self.tools = Toolbox(self.memory, confirm, cloud_available=self.cloud is not None,
                              search_backends=cfg.search_backends, city=cfg.city,
-                             user_name=cfg.user_name, see=self._vision(), docs=self.docs)
+                             user_name=cfg.address, see=self._vision(), docs=self.docs)
 
     def _vision(self):
         """The model that looks at screenshots, or None if vision is off."""
         if self.cfg.vision == "cloud" and self.cloud:
             return lambda question, image: vision.ask_cloud(self.cloud, question, image)
         if self.cfg.vision in {"local", "cloud"}:
-            return lambda question, image: vision.ask_local(self.local, self.cfg.local_model, question, image)
+            return lambda question, image: vision.ask_local(self.local, self.cfg.local_model, question, image,
+                                                             self.cfg.keep_alive)
         return None
 
     # ---- prompts & history -------------------------------------------------
@@ -122,6 +123,7 @@ class Brain:
         facts = "\n".join(f"- {f['text']}" for f in self.relevant_facts(query)) or "- (nothing yet)"
         prompt = PERSONA.format(
             user=self.cfg.user_name,
+            address=self.cfg.address,
             now=datetime.datetime.now().strftime("%A %d %B %Y, %H:%M"),
             facts=facts,
         )
@@ -149,9 +151,11 @@ class Brain:
         }
 
     def warm_up(self) -> None:
-        """Load the local model into memory so the first reply is fast, and embed any new facts."""
-        self.local.generate(model=self.cfg.local_model, prompt="", keep_alive="30m")
+        """Load the chat and embedding models so the first reply is fast, and embed any new facts."""
+        self.local.generate(model=self.cfg.local_model, prompt="", keep_alive=self.cfg.keep_alive)
         try:
+            if self.embedder:
+                self.embedder.embed(["warm up"], kind="query")
             self.embed_missing_facts()
         except Exception:
             pass  # the embedding model may not be pulled yet; facts fall back to newest-first
@@ -200,6 +204,10 @@ class Brain:
 
     def _local(self, messages: list[dict]):
         use_tools = needs_tools(messages[-1]["content"])
+        # Offer only the tools this request could need. The previous request counts too,
+        # so a follow-up like "and tomorrow?" keeps the weather tool.
+        asked = " ".join(m["content"] for m in messages[-3:] if m["role"] == "user")
+        tools = self.tools.schemas(select_tools(asked)) if use_tools else None
         msgs = [{"role": "system", "content": self.system_prompt(local=use_tools, query=messages[-1]["content"])},
                 *messages]
         reply = ""
@@ -208,8 +216,7 @@ class Brain:
                 content, calls = "", []
                 for chunk in self.local.chat(
                     model=self.cfg.local_model, messages=msgs,
-                    tools=self.tools.schemas() if use_tools else None,
-                    think=False, stream=True, keep_alive="30m",
+                    tools=tools, think=False, stream=True, keep_alive=self.cfg.keep_alive,
                 ):
                     if chunk.message.content:
                         content += chunk.message.content

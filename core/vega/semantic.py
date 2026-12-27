@@ -10,9 +10,10 @@ from array import array
 
 
 class Embedder:
-    def __init__(self, client, model: str):
+    def __init__(self, client, model: str, keep_alive: str = "4h"):
         self.client = client
         self.model = model
+        self.keep_alive = keep_alive
         # nomic-embed-text is trained with task prefixes; other models don't want them.
         self._prefixed = "nomic" in model
 
@@ -23,7 +24,7 @@ class Embedder:
         if self._prefixed:
             prefix = "search_query: " if kind == "query" else "search_document: "
             texts = [prefix + t for t in texts]
-        resp = self.client.embed(model=self.model, input=texts, keep_alive="30m")
+        resp = self.client.embed(model=self.model, input=texts, keep_alive=self.keep_alive)
         return [normalise(v) for v in resp.embeddings]
 
 

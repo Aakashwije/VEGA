@@ -40,6 +40,52 @@ def needs_tools(text: str) -> bool:
     return bool(TOOL_HINTS.search(text))
 
 
+def _words(pattern: str) -> re.Pattern:
+    return re.compile(rf"\b({pattern})\b", re.IGNORECASE)
+
+
+# Which tools a request could need, by topic. Every schema the local model sees
+# has to be read before it answers (~170 tokens/s on an M2), so sending all of
+# them cost ~16 s; a request usually touches one or two topics.
+TOOL_GROUPS: list[tuple[re.Pattern, tuple[str, ...]]] = [
+    (_words(r"battery|disk|storage|cpu|memory|ram|system|status"), ("system_status",)),
+    (_words(r"open|launch|start|close|quit|kill|apps?|website|browser|url|go to"),
+     ("open_app", "quit_app", "open_url")),
+    (_words(r"volume|mute|unmute|louder|quieter|sound|audio"), ("set_volume", "set_mute", "adjust_volume")),
+    (_words(r"spotify|songs?|music|play|pause|resume|skip|next|previous|track|album|playlist"),
+     ("spotify_control", "spotify_play")),
+    (_words(r"timers?|alarm|countdown|reminders?|remind"), ("set_timer", "list_timers", "add_reminder")),
+    (_words(r"dark|light|theme|appearance"), ("set_dark_mode",)),
+    (_words(r"clipboard|paste|copy|copied"), ("get_clipboard", "set_clipboard")),
+    (_words(r"screenshot|capture|lock|screen|sleep|see|seeing|look|looking|window|tab|error|"
+            r"read this|this page"), ("look_at_screen", "take_screenshot", "lock_screen")),
+    (_words(r"run|command|terminal|shell|install|download|folder"), ("run_shell",)),
+    (_words(r"remember|forget|notes?|todo|to-do|list|done|finish"),
+     ("add_note", "list_notes", "complete_note")),
+    (_words(r"calendar|meetings?|schedule|agenda|events?|appointments?|busy|free|brief|briefing|"
+            r"morning|my day|today|tomorrow"), ("calendar", "daily_briefing")),
+    (_words(r"weather|rain|raining|temperature|forecast|umbrella|hot|cold|brief|briefing|morning"),
+     ("weather",)),
+    (_words(r"documents?|docs|pdfs?|contract|lease|manual|invoice|report|policy|according to|file"),
+     ("search_documents", "add_document")),
+    (_words(r"news|headlines?|latest|current|currently|recent|prices?|cost|scores?|won|winner|"
+            r"election|stocks?|exchange rate|look up|google|wikipedia|web|online|internet|search|"
+            r"website|url|page"), ("web_search", "read_webpage")),
+]
+
+# Cheap, broadly useful and safe to offer with anything else.
+ALWAYS_TOOLS = ("get_datetime", "remember", "escalate_to_expert")
+
+
+def select_tools(text: str) -> set[str]:
+    """Names of the tools worth offering for `text` (only meaningful when needs_tools(text))."""
+    names = set(ALWAYS_TOOLS)
+    for pattern, group in TOOL_GROUPS:
+        if pattern.search(text):
+            names.update(group)
+    return names
+
+
 @dataclass
 class Route:
     target: str  # local | cloud
