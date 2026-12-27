@@ -23,7 +23,9 @@ TOOL_HINTS = re.compile(
     r"spotify|song|songs|music|play|pause|resume|skip|next|previous|track|album|playlist|"
     r"timer|timers|alarm|countdown|reminder|reminders|remind|remember|forget|note|notes|todo|to-do|"
     r"list|done|finish|website|browser|url|search|file|folder|download|install|app|apps|mac|"
-    r"dark|light|theme|appearance|clipboard|paste|copy|screenshot|capture|lock|screen|sleep|notify)\b",
+    r"dark|light|theme|appearance|clipboard|paste|copy|screenshot|capture|lock|screen|sleep|notify|"
+    r"news|headlines?|latest|current|currently|recent|price|prices|cost|score|scores|won|winner|"
+    r"election|stock|stocks|exchange rate|look up|google|wikipedia|web|online|internet)\b",
     re.IGNORECASE,
 )
 

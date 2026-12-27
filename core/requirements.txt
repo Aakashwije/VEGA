@@ -12,3 +12,6 @@ sounddevice>=0.5.6
 numpy>=2.0
 kokoro-onnx>=0.4
 certifi
+# web
+ddgs>=9.16
+trafilatura>=2.4

@@ -8,7 +8,7 @@ from typing import Any, Callable
 
 import psutil
 
-from . import mac_control
+from . import mac_control, web
 from .memory import Memory
 
 # confirm(tool_name, human_readable_action) -> approved?
@@ -47,9 +47,11 @@ def _run(cmd: list[str], timeout: int = 15) -> subprocess.CompletedProcess:
 
 
 class Toolbox:
-    def __init__(self, memory: Memory, confirm: Confirm, cloud_available: bool):
+    def __init__(self, memory: Memory, confirm: Confirm, cloud_available: bool,
+                 search_backends: tuple[str, ...] = ()):
         self.memory = memory
         self.confirm = confirm
+        self.search_backends = search_backends
         self.tools: dict[str, Tool] = {}
         self._register_all(cloud_available)
 
@@ -215,6 +217,24 @@ class Toolbox:
                   {"id": ("integer", "The note number")})
         def complete_note(id):
             return "Marked done." if mem.complete_note(int(id)) else f"No note #{id}."
+
+        if self.search_backends:
+            @self.add("web_search", "Search the web. Use it for news, current events, prices, scores, "
+                      "facts you aren't sure of, or anything after your training data.",
+                      {"query": ("string", "A short search query, e.g. 'Sri Lanka vs India score'")})
+            def web_search(query):
+                try:
+                    return web.format_results(query, web.search(query, self.search_backends))
+                except web.SearchUnavailable as e:
+                    return f"Web search is unavailable right now ({e}). Tell the user."
+
+            @self.add("read_webpage", "Read the main text of a web page, e.g. a web_search result.",
+                      {"url": ("string", "The full http(s) URL")})
+            def read_webpage(url):
+                try:
+                    return web.read_page(url)
+                except ValueError as e:
+                    return f"Error: can't read that page: {e}."
 
         if cloud_available:
             @self.add(ESCALATE, "Hand this request to a much stronger cloud model. Use it for deep "

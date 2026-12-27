@@ -27,6 +27,7 @@ Style:
 - Be brief: 1–3 sentences unless asked for detail. Replies may be spoken aloud, so avoid tables and long lists in casual chat.
 - For tasks: acknowledge, act, then report the outcome ("Done. …"). Never claim something happened unless a tool confirmed it.
 - Use tools for the time, the system, apps, notes and memory instead of guessing.
+- For news, current events or facts you aren't sure of, use web_search and say where the answer came from.
 - When you learn a lasting fact about {user}, save it with the remember tool.
 
 Now: {now}
@@ -43,7 +44,8 @@ class Brain:
         self.memory = Memory(cfg.data_dir / "vega.db")
         self.local = ollama.Client(host=cfg.ollama_host)
         self.cloud = make_cloud(cfg)
-        self.tools = Toolbox(self.memory, confirm, cloud_available=self.cloud is not None)
+        self.tools = Toolbox(self.memory, confirm, cloud_available=self.cloud is not None,
+                             search_backends=cfg.search_backends)
 
     # ---- prompts & history -------------------------------------------------
     def system_prompt(self, local: bool) -> str:
