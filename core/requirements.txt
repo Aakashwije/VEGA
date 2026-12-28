@@ -13,5 +13,5 @@ numpy>=2.0
 kokoro-onnx>=0.4
 certifi
 # web
-ddgs>=9.16
+ddgs>=9.16.1
 trafilatura>=2.4
