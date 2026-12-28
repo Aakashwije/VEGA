@@ -1,5 +1,5 @@
 ollama>=0.6
-fastapi>=0.168.3
+fastapi>=0.168.5
 uvicorn[standard]>=0.30
 rich>=15.0.0
 python-dotenv>=1.2.4
