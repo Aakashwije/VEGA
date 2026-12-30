@@ -306,9 +306,10 @@ async def upload_document(request: Request, name: str):
 def _readable_path(raw: str) -> Path:
     """Resolve a path the dashboard sent; only the home folder and mounted drives may be read."""
     full = os.path.realpath(os.path.expanduser(raw))
-    for root in (os.path.realpath(Path.home()), "/Volumes"):
-        if full == root or full.startswith(root.rstrip(os.sep) + os.sep):
-            return Path(full)
+    if full.startswith(os.path.realpath(Path.home()) + os.sep):
+        return Path(full)
+    if full.startswith("/Volumes/"):
+        return Path(full)
     raise HTTPException(403, "Only files in your home folder or on a mounted drive can be indexed")
 
 
