@@ -6,6 +6,7 @@ any client can answer.
 """
 
 import asyncio
+import os
 import threading
 import time
 import uuid
@@ -302,12 +303,21 @@ async def upload_document(request: Request, name: str):
     return {"status": "indexing", "name": Path(name).name}
 
 
+def _readable_path(raw: str) -> Path:
+    """Resolve a path the dashboard sent; only the home folder and mounted drives may be read."""
+    full = os.path.realpath(os.path.expanduser(raw))
+    for root in (os.path.realpath(Path.home()), "/Volumes"):
+        if full == root or full.startswith(root.rstrip(os.sep) + os.sep):
+            return Path(full)
+    raise HTTPException(403, "Only files in your home folder or on a mounted drive can be indexed")
+
+
 @app.post("/api/documents/path")
 def add_document_path(body: PathIn):
     """Index a file or folder already on this Mac, in the background."""
     if not brain.embedder:
         raise HTTPException(400, "Document search needs VEGA_EMBED_MODEL")
-    target = Path(body.path).expanduser()
+    target = _readable_path(body.path)
     if target.is_dir():
         _index_in_background(brain.docs.add_folder, target)
     elif target.is_file():

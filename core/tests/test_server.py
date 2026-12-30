@@ -3,6 +3,7 @@
 import importlib
 import os
 import sys
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -162,5 +163,8 @@ def test_documents_upload_search_and_delete(client, monkeypatch):
 
     assert client.post("/api/documents?name=photo.heic", content=b"x").status_code == 415
     assert client.post("/api/documents?name=a.txt", content=b"").status_code == 413
-    assert client.post("/api/documents/path", json={"path": "/nope/missing"}).status_code == 404
+    missing = str(Path.home() / "vega-test-definitely-missing")
+    assert client.post("/api/documents/path", json={"path": missing}).status_code == 404
+    assert client.post("/api/documents/path", json={"path": "/etc"}).status_code == 403
+    assert client.post("/api/documents/path", json={"path": "~/../../etc"}).status_code == 403
     assert client.delete("/api/documents/999").status_code == 404
