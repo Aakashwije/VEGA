@@ -13,7 +13,9 @@ load_dotenv(ROOT / ".env")
 @dataclass(frozen=True)
 class Config:
     user_name: str
+    address: str  # how VEGA addresses the user, e.g. "sir"; defaults to their name
     local_model: str
+    keep_alive: str  # how long Ollama keeps models loaded after the last request
     ollama_host: str
     cloud_provider: str  # none | anthropic | openai
     cloud_model: str
@@ -32,6 +34,7 @@ class Config:
     # web
     search_backends: tuple[str, ...]  # ddgs engines, tried in order; empty = no web search
     vision: str  # local | cloud | off: which model looks at the screen
+    embed_model: str  # Ollama embedding model for memory search; empty = off
     # briefing
     city: str            # home city for weather
     briefing: bool       # speak a briefing on the first voice request of the morning
@@ -54,9 +57,12 @@ def _list(value: str) -> tuple[str, ...]:
 def load_config() -> Config:
     data_dir = Path(os.getenv("VEGA_DATA_DIR", ROOT / "data"))
     data_dir.mkdir(parents=True, exist_ok=True)
+    user_name = os.getenv("VEGA_USER_NAME", "sir")
     return Config(
-        user_name=os.getenv("VEGA_USER_NAME", "sir"),
+        user_name=user_name,
+        address=os.getenv("VEGA_ADDRESS", "").strip() or user_name,
         local_model=os.getenv("VEGA_LOCAL_MODEL", "qwen3.5:4b"),
+        keep_alive=os.getenv("VEGA_KEEP_ALIVE", "4h").strip(),
         ollama_host=os.getenv("OLLAMA_HOST", "http://localhost:11434"),
         cloud_provider=os.getenv("VEGA_CLOUD_PROVIDER", "none").strip().lower(),
         cloud_model=os.getenv("VEGA_CLOUD_MODEL", "claude-sonnet-5-5"),
@@ -73,6 +79,7 @@ def load_config() -> Config:
         speak_all=_on("VEGA_SPEAK_ALL"),
         search_backends=_list(os.getenv("VEGA_SEARCH", "duckduckgo,google,yahoo")),
         vision=os.getenv("VEGA_VISION", "local").strip().lower(),
+        embed_model=os.getenv("VEGA_EMBED_MODEL", "nomic-embed-text").strip(),
         city=os.getenv("VEGA_CITY", "").strip(),
         briefing=_on("VEGA_BRIEFING", "on"),
         briefing_until=int(os.getenv("VEGA_BRIEFING_UNTIL", "12")),

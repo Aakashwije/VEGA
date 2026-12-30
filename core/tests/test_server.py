@@ -3,6 +3,7 @@
 import importlib
 import os
 import sys
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -124,3 +125,46 @@ def test_first_voice_turn_of_the_morning_gets_the_briefing(client, monkeypatch):
     asyncio.run(server.run_turn("and the date?", source="voice"))
     assert prefaces == ["", "Good morning, sir.", ""]
     assert marked == [1]
+
+
+def test_pin_a_fact(client):
+    fid = client.post("/api/facts", json={"text": "Allergic to peanuts"}).json()["id"]
+    assert client.patch(f"/api/facts/{fid}", json={"pinned": True}).status_code == 200
+    assert client.get("/api/facts").json()[0]["pinned"] == 1
+    assert client.patch(f"/api/facts/{fid}", json={}).status_code == 400
+    assert client.patch("/api/facts/999", json={"pinned": True}).status_code == 404
+
+
+def test_documents_upload_search_and_delete(client, monkeypatch):
+    import time
+
+    from test_semantic import KeywordEmbedder
+
+    server = sys.modules["vega.server"]
+    server.brain.embedder = server.brain.docs.embedder = KeywordEmbedder()
+
+    r = client.post("/api/documents?name=lease.txt", content=b"One small cat or dog is allowed.")
+    assert r.status_code == 200 and r.json()["status"] == "indexing"
+    for _ in range(100):
+        docs = client.get("/api/documents").json()
+        if docs and docs[0]["status"] != "indexing":
+            break
+        time.sleep(0.02)
+    assert docs[0]["status"] == "ready" and docs[0]["name"] == "lease.txt"
+
+    hits = client.get("/api/documents/search", params={"q": "cat"}).json()
+    assert hits[0]["name"] == "lease.txt"
+
+    stored = server.brain.docs.files_dir / "lease.txt"
+    assert stored.exists()
+    assert client.delete(f"/api/documents/{docs[0]['id']}").status_code == 200
+    assert not stored.exists(), "uploaded copies are removed with the document"
+    assert client.get("/api/documents").json() == []
+
+    assert client.post("/api/documents?name=photo.heic", content=b"x").status_code == 415
+    assert client.post("/api/documents?name=a.txt", content=b"").status_code == 413
+    missing = str(Path.home() / "vega-test-definitely-missing")
+    assert client.post("/api/documents/path", json={"path": missing}).status_code == 404
+    assert client.post("/api/documents/path", json={"path": "/etc"}).status_code == 403
+    assert client.post("/api/documents/path", json={"path": "~/../../etc"}).status_code == 403
+    assert client.delete("/api/documents/999").status_code == 404

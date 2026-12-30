@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ApprovalCard } from "../components/ApprovalCard";
 import { BriefingView } from "../components/BriefingCard";
+import { docSummary } from "../pages/Documents";
 import { Markdown } from "../components/Markdown";
 import { ToastProvider } from "../components/Overlays";
 import { DonutRing, Sparkline } from "../components/Sparkline";
@@ -157,5 +158,15 @@ describe("BriefingView", () => {
 
     rerender(<BriefingView now={now} b={{ ...base, calendar_error: "access hasn't been granted" }} />);
     expect(screen.getByText(/Calendar: access hasn't been granted/)).toBeInTheDocument();
+  });
+});
+
+describe("docSummary", () => {
+  it("describes indexing, failed and ready documents", () => {
+    const base = { id: 1, ts: 0, name: "lease.pdf", path: "/x", chars: 12400, chunks: 14 };
+    expect(docSummary({ ...base, status: "indexing" })).toBe("Indexing…");
+    expect(docSummary({ ...base, status: "failed", error: "no readable text" })).toBe("no readable text");
+    expect(docSummary({ ...base, status: "ready" })).toBe("14 passages · 12k chars");
+    expect(docSummary({ ...base, status: "ready", chunks: 1, chars: 300 })).toBe("1 passage · 1k chars");
   });
 });

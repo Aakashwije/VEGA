@@ -3,7 +3,13 @@ import { Lock, Play, Search, Sparkles } from "lucide-react";
 import { ToolIcon } from "../components/ToolTrace";
 import { api, type ToolSpec, type Vega } from "../vega";
 
-type SkillCategory = "Audio & Media" | "Mac Control" | "Memory & Notes" | "Execution" | "Cloud Intelligence";
+type SkillCategory =
+  | "Audio & Media"
+  | "Mac Control"
+  | "Knowledge & Web"
+  | "Memory & Notes"
+  | "Execution"
+  | "Cloud Intelligence";
 
 interface SkillMeta {
   category: SkillCategory;
@@ -37,6 +43,14 @@ const SKILL_META: Record<string, SkillMeta> = {
     example: "Play Blinding Lights on Spotify",
     fallbackParams: { query: { type: "string", description: "Song, artist, or Spotify link" } },
   },
+  web_search: { category: "Knowledge & Web", example: "What's the latest news in Sri Lanka?" },
+  read_webpage: { category: "Knowledge & Web", example: "Read https://example.com and summarise it" },
+  weather: { category: "Knowledge & Web", example: "Will it rain today?" },
+  calendar: { category: "Knowledge & Web", example: "What's on my calendar tomorrow?" },
+  daily_briefing: { category: "Knowledge & Web", example: "Good morning, brief me on my day" },
+  look_at_screen: { category: "Knowledge & Web", example: "What does this error on my screen say?" },
+  search_documents: { category: "Knowledge & Web", example: "What's the notice period in my lease?" },
+  add_document: { category: "Knowledge & Web", example: "Add ~/Downloads/lease.pdf to my documents" },
   get_datetime: { category: "Mac Control", example: "What date and time is it right now?" },
   system_status: { category: "Mac Control", example: "Check my Mac CPU, memory, disk, and battery." },
   open_app: {
@@ -115,6 +129,7 @@ const SKILL_META: Record<string, SkillMeta> = {
 const ORDER: SkillCategory[] = [
   "Audio & Media",
   "Mac Control",
+  "Knowledge & Web",
   "Memory & Notes",
   "Execution",
   "Cloud Intelligence",

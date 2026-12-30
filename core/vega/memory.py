@@ -11,13 +11,34 @@ CREATE TABLE IF NOT EXISTS messages (
     ts REAL NOT NULL,
     role TEXT NOT NULL,          -- user | assistant
     content TEXT NOT NULL,
-    route TEXT                   -- local | cloud (assistant only)
+    route TEXT,                  -- local | cloud (assistant only)
+    reason TEXT                  -- why the router chose it (assistant only)
 );
 CREATE TABLE IF NOT EXISTS facts (
     id INTEGER PRIMARY KEY,
     ts REAL NOT NULL,
-    text TEXT NOT NULL
+    text TEXT NOT NULL,
+    pinned INTEGER NOT NULL DEFAULT 0,  -- always in the prompt
+    embedding BLOB                      -- float32 vector; NULL until embedded
 );
+CREATE TABLE IF NOT EXISTS documents (
+    id INTEGER PRIMARY KEY,
+    ts REAL NOT NULL,
+    name TEXT NOT NULL,
+    path TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'indexing',  -- indexing | ready | failed
+    error TEXT,
+    chars INTEGER NOT NULL DEFAULT 0,
+    chunks INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS chunks (
+    id INTEGER PRIMARY KEY,
+    doc_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    ord INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    embedding BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS chunks_doc ON chunks(doc_id);
 CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY,
     ts REAL NOT NULL,
@@ -25,6 +46,13 @@ CREATE TABLE IF NOT EXISTS notes (
     done INTEGER NOT NULL DEFAULT 0
 );
 """
+
+# Columns added after the first release: (table, column, definition).
+MIGRATIONS = [
+    ("messages", "reason", "TEXT"),
+    ("facts", "pinned", "INTEGER NOT NULL DEFAULT 0"),
+    ("facts", "embedding", "BLOB"),
+]
 
 
 class Memory:
@@ -34,6 +62,11 @@ class Memory:
         self._lock = threading.Lock()
         with self._lock:
             self._db.executescript(SCHEMA)
+            for table, column, definition in MIGRATIONS:
+                cols = {r["name"] for r in self._db.execute(f"PRAGMA table_info({table})")}
+                if column not in cols:
+                    self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+            self._db.commit()
 
     def _exec(self, sql: str, args: tuple = ()) -> sqlite3.Cursor:
         with self._lock:
@@ -42,10 +75,11 @@ class Memory:
             return cur
 
     # conversation
-    def add_message(self, role: str, content: str, route: str | None = None) -> None:
+    def add_message(self, role: str, content: str, route: str | None = None,
+                    reason: str | None = None) -> None:
         self._exec(
-            "INSERT INTO messages (ts, role, content, route) VALUES (?, ?, ?, ?)",
-            (time.time(), role, content, route),
+            "INSERT INTO messages (ts, role, content, route, reason) VALUES (?, ?, ?, ?, ?)",
+            (time.time(), role, content, route, reason),
         )
 
     def recent_messages(self, limit: int = 20) -> list[dict]:
@@ -53,6 +87,10 @@ class Memory:
             "SELECT * FROM messages ORDER BY id DESC LIMIT ?", (limit,)
         ).fetchall()
         return [dict(r) for r in reversed(rows)]
+
+    def messages_since(self, ts: float) -> list[dict]:
+        rows = self._exec("SELECT * FROM messages WHERE ts >= ? ORDER BY id", (ts,)).fetchall()
+        return [dict(r) for r in rows]
 
     def clear_messages(self) -> None:
         self._exec("DELETE FROM messages")
@@ -70,16 +108,70 @@ class Memory:
         ).lastrowid
 
     def facts(self) -> list[dict]:
-        return [dict(r) for r in self._exec("SELECT * FROM facts ORDER BY id")]
+        return [dict(r) for r in self._exec("SELECT id, ts, text, pinned FROM facts ORDER BY id")]
+
+    def fact_vectors(self) -> list[dict]:
+        """Facts with their stored embedding (bytes, or None if not embedded yet)."""
+        return [dict(r) for r in self._exec("SELECT id, ts, text, pinned, embedding FROM facts ORDER BY id")]
+
+    def set_fact_embedding(self, fact_id: int, blob: bytes) -> None:
+        self._exec("UPDATE facts SET embedding = ? WHERE id = ?", (blob, fact_id))
 
     def update_fact(self, fact_id: int, text: str) -> bool:
         text = text.strip()
         if not text:
             return False
-        return self._exec("UPDATE facts SET text = ? WHERE id = ?", (text, fact_id)).rowcount > 0
+        # The old embedding describes the old text.
+        return self._exec("UPDATE facts SET text = ?, embedding = NULL WHERE id = ?",
+                          (text, fact_id)).rowcount > 0
+
+    def set_fact_pinned(self, fact_id: int, pinned: bool) -> bool:
+        return self._exec("UPDATE facts SET pinned = ? WHERE id = ?",
+                          (1 if pinned else 0, fact_id)).rowcount > 0
 
     def delete_fact(self, fact_id: int) -> bool:
         return self._exec("DELETE FROM facts WHERE id = ?", (fact_id,)).rowcount > 0
+
+    # documents
+    def add_document(self, name: str, path: str) -> int:
+        return self._exec("INSERT INTO documents (ts, name, path) VALUES (?, ?, ?)",
+                          (time.time(), name, path)).lastrowid
+
+    def add_chunks(self, doc_id: int, first_ord: int, texts: list[str], blobs: list[bytes]) -> None:
+        with self._lock:
+            self._db.executemany(
+                "INSERT INTO chunks (doc_id, ord, text, embedding) VALUES (?, ?, ?, ?)",
+                [(doc_id, first_ord + i, t, b) for i, (t, b) in enumerate(zip(texts, blobs, strict=True))],
+            )
+            self._db.commit()
+
+    def finish_document(self, doc_id: int, chars: int, chunks: int) -> None:
+        self._exec("UPDATE documents SET status = 'ready', chars = ?, chunks = ? WHERE id = ?",
+                   (chars, chunks, doc_id))
+
+    def fail_document(self, doc_id: int, error: str) -> None:
+        self._exec("DELETE FROM chunks WHERE doc_id = ?", (doc_id,))
+        self._exec("UPDATE documents SET status = 'failed', error = ? WHERE id = ?", (error, doc_id))
+
+    def document(self, doc_id: int) -> dict | None:
+        row = self._exec("SELECT * FROM documents WHERE id = ?", (doc_id,)).fetchone()
+        return dict(row) if row else None
+
+    def documents(self) -> list[dict]:
+        return [dict(r) for r in self._exec("SELECT * FROM documents ORDER BY id DESC")]
+
+    def has_documents(self) -> bool:
+        return self._exec("SELECT 1 FROM documents WHERE status = 'ready' LIMIT 1").fetchone() is not None
+
+    def delete_document(self, doc_id: int) -> bool:
+        self._exec("DELETE FROM chunks WHERE doc_id = ?", (doc_id,))
+        return self._exec("DELETE FROM documents WHERE id = ?", (doc_id,)).rowcount > 0
+
+    def chunk_vectors(self) -> list[dict]:
+        """Every searchable chunk with its document name and embedding."""
+        return [dict(r) for r in self._exec(
+            "SELECT c.id, c.doc_id, c.ord, c.text, c.embedding, d.name FROM chunks c "
+            "JOIN documents d ON d.id = c.doc_id WHERE d.status = 'ready'")]
 
     # notes / to-dos
     def add_note(self, text: str) -> int:

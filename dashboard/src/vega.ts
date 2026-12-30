@@ -54,6 +54,8 @@ export interface FactItem {
   id: number;
   ts: number;
   text: string;
+  /** Pinned facts are always in VEGA's prompt; others are picked by relevance. */
+  pinned?: number;
 }
 
 export interface Briefing {
@@ -65,6 +67,25 @@ export interface Briefing {
   events?: { title: string; start: string; end: string; all_day: boolean; calendar: string; location: string }[];
   calendar_error?: string;
   notes: NoteItem[];
+}
+
+export interface DocItem {
+  id: number;
+  ts: number;
+  name: string;
+  path: string;
+  status: "indexing" | "ready" | "failed";
+  error?: string | null;
+  chars: number;
+  chunks: number;
+}
+
+export interface DocHit {
+  doc_id: number;
+  name: string;
+  ord: number;
+  text: string;
+  score: number;
 }
 
 export interface NoteItem {

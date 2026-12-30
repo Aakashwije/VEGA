@@ -6,18 +6,20 @@ any client can answer.
 """
 
 import asyncio
+import os
 import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import psutil
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import briefing, mac_control
+from . import briefing, documents, mac_control
 from .brain import Brain
 from .config import ROOT, load_config
 from .voice import VoiceLoop
@@ -138,7 +140,7 @@ async def run_turn(text: str, source: str = "text") -> None:
                 # First thing you say to VEGA in the morning gets the briefing first.
                 if source == "voice" and cfg.briefing and schedule.due():
                     schedule.mark_done()
-                    preface = briefing.compose(cfg.user_name, cfg.city, brain.memory)["text"]
+                    preface = briefing.compose(cfg.address, cfg.city, brain.memory)["text"]
                 for ev in brain.respond(text, preface=preface):
                     loop.call_soon_threadsafe(queue.put_nowait, ev)
             except Exception as e:
@@ -180,6 +182,15 @@ async def ws_endpoint(ws: WebSocket):
 # ---- REST ------------------------------------------------------------------
 class FactIn(BaseModel):
     text: str
+
+
+class FactPatch(BaseModel):
+    text: str | None = None
+    pinned: bool | None = None
+
+
+class PathIn(BaseModel):
+    path: str
 
 
 class NoteIn(BaseModel):
@@ -245,8 +256,13 @@ def add_fact(fact: FactIn):
 
 
 @app.patch("/api/facts/{fact_id}")
-def update_fact(fact_id: int, fact: FactIn):
-    if not brain.memory.update_fact(fact_id, fact.text):
+def update_fact(fact_id: int, patch: FactPatch):
+    """Edit a fact's text and/or pin it (pinned facts are always in the prompt)."""
+    if patch.text is None and patch.pinned is None:
+        raise HTTPException(400, "Provide text or pinned")
+    if patch.text is not None and not brain.memory.update_fact(fact_id, patch.text):
+        raise HTTPException(404)
+    if patch.pinned is not None and not brain.memory.set_fact_pinned(fact_id, patch.pinned):
         raise HTTPException(404)
     return {"ok": True}
 
@@ -255,6 +271,77 @@ def update_fact(fact_id: int, fact: FactIn):
 def delete_fact(fact_id: int):
     if not brain.memory.delete_fact(fact_id):
         raise HTTPException(404)
+    return {"ok": True}
+
+
+@app.get("/api/documents")
+def list_documents():
+    return brain.memory.documents()
+
+
+def _index_in_background(fn, *args) -> None:
+    def run():
+        try:
+            fn(*args)
+        except Exception:
+            pass  # the failure is recorded on the document row
+    threading.Thread(target=run, daemon=True).start()
+
+
+@app.post("/api/documents")
+async def upload_document(request: Request, name: str):
+    """Upload one file as the raw request body (?name=lease.pdf); it is indexed in the background."""
+    if not brain.embedder:
+        raise HTTPException(400, "Document search needs VEGA_EMBED_MODEL")
+    if Path(name).suffix.lower() not in documents.SUPPORTED:
+        raise HTTPException(415, "PDF or text files only")
+    data = await request.body()
+    if not data or len(data) > documents.MAX_FILE_BYTES:
+        raise HTTPException(413, f"Files must be between 1 byte and {documents.MAX_FILE_BYTES >> 20} MB")
+    dest = brain.docs.save_upload(name, data)
+    _index_in_background(brain.docs.add_file, dest, Path(name).name)
+    return {"status": "indexing", "name": Path(name).name}
+
+
+def _readable_path(raw: str) -> Path:
+    """Resolve a path the dashboard sent; only the home folder and mounted drives may be read."""
+    full = os.path.realpath(os.path.expanduser(raw))
+    if full.startswith(os.path.realpath(Path.home()) + os.sep):
+        return Path(full)
+    if full.startswith("/Volumes/"):
+        return Path(full)
+    raise HTTPException(403, "Only files in your home folder or on a mounted drive can be indexed")
+
+
+@app.post("/api/documents/path")
+def add_document_path(body: PathIn):
+    """Index a file or folder already on this Mac, in the background."""
+    if not brain.embedder:
+        raise HTTPException(400, "Document search needs VEGA_EMBED_MODEL")
+    target = _readable_path(body.path)
+    if target.is_dir():
+        _index_in_background(brain.docs.add_folder, target)
+    elif target.is_file():
+        _index_in_background(brain.docs.add_file, target)
+    else:
+        raise HTTPException(404, f"{body.path} not found")
+    return {"status": "indexing", "name": target.name}
+
+
+@app.get("/api/documents/search")
+def search_documents(q: str, k: int = 5):
+    return brain.docs.search(q, k=max(1, min(k, 20)))
+
+
+@app.delete("/api/documents/{doc_id}")
+def delete_document(doc_id: int):
+    doc = brain.memory.document(doc_id)
+    if not doc or not brain.memory.delete_document(doc_id):
+        raise HTTPException(404)
+    # Uploaded copies live in data/documents; files indexed in place are left alone.
+    path = Path(doc["path"])
+    if path.parent == brain.docs.files_dir.resolve() and path.is_file():
+        path.unlink()
     return {"ok": True}
 
 
@@ -301,7 +388,7 @@ def tools():
 def get_briefing():
     """Today's briefing: greeting, weather, calendar, to-dos and the spoken text."""
     # Never triggers the macOS calendar prompt; asking VEGA about the calendar does.
-    return briefing.compose(cfg.user_name, cfg.city, brain.memory)
+    return briefing.compose(cfg.address, cfg.city, brain.memory)
 
 
 @app.get("/api/voice")
