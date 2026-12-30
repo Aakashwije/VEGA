@@ -1,19 +1,19 @@
-ollama>=0.6
-fastapi>=0.168.3
+ollama>=0.6.5
+fastapi>=0.168.5
 uvicorn[standard]>=0.30
 rich>=15.0.0
 python-dotenv>=1.2.4
 psutil>=6
-anthropic>=2.14.0
+anthropic>=2.25.0
 openai>=3.74.0
 # voice
 faster-whisper>=1.1
 sounddevice>=0.5.6
-numpy>=2.0
+numpy>=2.5.5
 kokoro-onnx>=0.4
 certifi
 # web
-ddgs>=9.16
+ddgs>=9.16.1
 trafilatura>=2.4
 # documents
 pypdf>=5.0

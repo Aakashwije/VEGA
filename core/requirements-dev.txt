@@ -1,6 +1,6 @@
 # Headless core runtime + CI test & security tooling (no audio hardware required)
-ollama>=0.6
-fastapi>=0.168.3
+ollama>=0.6.5
+fastapi>=0.168.5
 uvicorn>=0.30
 rich>=15.0.0
 python-dotenv>=1.2.4
@@ -12,7 +12,7 @@ ruff>=0.17.8
 bandit>=1.8
 pip-audit>=2.7
 # web
-ddgs>=9.16
+ddgs>=9.16.1
 trafilatura>=2.4
 # documents
 pypdf>=5.0
