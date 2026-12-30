@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import mac_control
+from . import briefing, mac_control
 from .brain import Brain
 from .config import ROOT, load_config
 from .voice import VoiceLoop
@@ -87,6 +87,7 @@ cfg = load_config()
 hub = Hub()
 brain = Brain(cfg, confirm=hub.confirm)
 voice: VoiceLoop | None = None
+schedule = briefing.BriefingSchedule(cfg.data_dir / "briefing.txt", cfg.briefing_until)
 
 
 def _from_thread(coro) -> None:
@@ -133,7 +134,12 @@ async def run_turn(text: str, source: str = "text") -> None:
 
         def work():
             try:
-                for ev in brain.respond(text):
+                preface = ""
+                # First thing you say to VEGA in the morning gets the briefing first.
+                if source == "voice" and cfg.briefing and schedule.due():
+                    schedule.mark_done()
+                    preface = briefing.compose(cfg.user_name, cfg.city, brain.memory)["text"]
+                for ev in brain.respond(text, preface=preface):
                     loop.call_soon_threadsafe(queue.put_nowait, ev)
             except Exception as e:
                 loop.call_soon_threadsafe(queue.put_nowait, {"type": "error", "message": str(e)})
@@ -289,6 +295,13 @@ def tools():
         }
         for t in brain.tools.tools.values()
     ]
+
+
+@app.get("/api/briefing")
+def get_briefing():
+    """Today's briefing: greeting, weather, calendar, to-dos and the spoken text."""
+    # Never triggers the macOS calendar prompt; asking VEGA about the calendar does.
+    return briefing.compose(cfg.user_name, cfg.city, brain.memory)
 
 
 @app.get("/api/voice")

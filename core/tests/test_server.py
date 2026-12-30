@@ -87,3 +87,40 @@ def test_websocket_hello_handshake(client):
         assert hello["state"] == "idle"
         voice = ws.receive_json()
         assert voice["type"] == "voice"
+
+
+def test_briefing_endpoint_never_prompts_for_calendar(client, monkeypatch):
+    server = sys.modules["vega.server"]
+    seen = {}
+
+    def fake_compose(user, city, memory, request_calendar=False):
+        seen["request_calendar"] = request_calendar
+        return {"greeting": f"Good morning, {user}.", "date": "x", "text": "Good morning.", "notes": []}
+
+    monkeypatch.setattr(server.briefing, "compose", fake_compose)
+    r = client.get("/api/briefing")
+    assert r.status_code == 200 and r.json()["text"] == "Good morning."
+    assert seen["request_calendar"] is False
+
+
+def test_first_voice_turn_of_the_morning_gets_the_briefing(client, monkeypatch):
+    import asyncio
+
+    server = sys.modules["vega.server"]
+    prefaces = []
+
+    def fake_respond(text, preface=""):
+        prefaces.append(preface)
+        yield {"type": "done", "route": "local", "text": "ok"}
+
+    monkeypatch.setattr(server.brain, "respond", fake_respond)
+    monkeypatch.setattr(server.briefing, "compose", lambda *a, **k: {"text": "Good morning, sir."})
+    monkeypatch.setattr(server.schedule, "due", lambda: not prefaces or not prefaces[-1])
+    marked = []
+    monkeypatch.setattr(server.schedule, "mark_done", lambda: marked.append(1))
+
+    asyncio.run(server.run_turn("what time is it", source="text"))
+    asyncio.run(server.run_turn("what time is it", source="voice"))
+    asyncio.run(server.run_turn("and the date?", source="voice"))
+    assert prefaces == ["", "Good morning, sir.", ""]
+    assert marked == [1]
