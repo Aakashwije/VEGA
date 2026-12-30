@@ -58,3 +58,66 @@ def tmp_memory(tmp_path: Path):
     from vega.memory import Memory
 
     return Memory(tmp_path / "test.db")
+
+
+class FakeHost:
+    """A computer that can do everything and records what it was asked, so tests don't
+    depend on (or touch) the machine they run on."""
+
+    kind = "mac"
+    os_name = "TestOS"
+    device = "Mac"
+    shell = "/bin/sh"
+    player_name = "Spotify"
+    voice_label = "test voice"
+
+    def __init__(self):
+        from vega.system import base
+
+        self.calls: list[tuple] = []
+        self.capabilities = {base.AUDIO, base.MEDIA, base.APPS, base.NOTIFY, base.REMINDERS, base.DARK_MODE,
+                             base.CLIPBOARD, base.SCREENSHOT, base.SCREEN_VISION, base.LOCK, base.CALENDAR}
+        self.volume = 50
+
+    def has(self, cap):
+        return cap in self.capabilities
+
+    def info(self):
+        return {"kind": self.kind, "os": self.os_name, "device": self.device,
+                "capabilities": sorted(self.capabilities)}
+
+    def stats(self):
+        return {"battery": None}
+
+    def get_audio_status(self):
+        return {"volume": self.volume, "muted": False}
+
+    def set_volume(self, level):
+        self.calls.append(("set_volume", level))
+        self.volume = level
+        return f"Volume set to {level}%."
+
+    def adjust_volume(self, delta):
+        return self.set_volume(max(0, min(100, self.volume + int(delta))))
+
+    def notify(self, title, message):
+        self.calls.append(("notify", title, message))
+        return "Notification sent."
+
+    def now_playing(self):
+        return {"running": False, "playing": False, "track": "", "artist": "", "album": ""}
+
+    def __getattr__(self, name):  # any other action: record it and say it worked
+        def action(*args, **kw):
+            self.calls.append((name, *args))
+            return f"{name} done."
+        return action
+
+
+@pytest.fixture(autouse=True)
+def fake_host(monkeypatch):
+    from vega import system
+
+    host = FakeHost()
+    monkeypatch.setattr(system, "host", host)
+    return host

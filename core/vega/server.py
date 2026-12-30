@@ -19,7 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import briefing, documents, mac_control
+from . import briefing, documents, system
 from .brain import Brain
 from .config import ROOT, load_config
 from .voice import VoiceLoop
@@ -140,7 +140,8 @@ async def run_turn(text: str, source: str = "text") -> None:
                 # First thing you say to VEGA in the morning gets the briefing first.
                 if source == "voice" and cfg.briefing and schedule.due():
                     schedule.mark_done()
-                    preface = briefing.compose(cfg.address, cfg.city, brain.memory)["text"]
+                    preface = briefing.compose(cfg.address, cfg.city, brain.memory,
+                                               calendar=system.host.has(system.CALENDAR))["text"]
                 for ev in brain.respond(text, preface=preface):
                     loop.call_soon_threadsafe(queue.put_nowait, ev)
             except Exception as e:
@@ -222,15 +223,19 @@ def status():
 
 
 @app.get("/api/system")
-def system():
+def system_info():
     vm = psutil.virtual_memory()
     disk = psutil.disk_usage("/")
-    batt = psutil.sensors_battery()
+    extra = system.host.stats()
     return {
         "cpu": psutil.cpu_percent(interval=None),
         "memory": {"used": vm.used, "total": vm.total},
         "disk": {"free": disk.free, "total": disk.total},
-        "battery": {"percent": batt.percent, "plugged": batt.power_plugged} if batt else None,
+        "battery": extra.get("battery"),
+        "gpu": extra.get("gpu"),
+        "temps": extra.get("temps") or {},
+        "power_mode": extra.get("power_mode"),
+        "host": system.host.info(),
     }
 
 
@@ -315,7 +320,7 @@ def _readable_path(raw: str) -> Path:
 
 @app.post("/api/documents/path")
 def add_document_path(body: PathIn):
-    """Index a file or folder already on this Mac, in the background."""
+    """Index a file or folder already on this computer, in the background."""
     if not brain.embedder:
         raise HTTPException(400, "Document search needs VEGA_EMBED_MODEL")
     target = _readable_path(body.path)
@@ -388,7 +393,7 @@ def tools():
 def get_briefing():
     """Today's briefing: greeting, weather, calendar, to-dos and the spoken text."""
     # Never triggers the macOS calendar prompt; asking VEGA about the calendar does.
-    return briefing.compose(cfg.address, cfg.city, brain.memory)
+    return briefing.compose(cfg.address, cfg.city, brain.memory, calendar=system.host.has(system.CALENDAR))
 
 
 @app.get("/api/voice")
@@ -418,31 +423,31 @@ def voice_stop():
 
 @app.get("/api/media")
 def media_status():
-    """Live Mac audio, Spotify playback, and active timer snapshot."""
-    return mac_control.media_snapshot()
+    """Live audio, music playback, and active timer snapshot."""
+    return system.media_snapshot()
 
 
 @app.post("/api/media/audio")
 def media_audio(body: AudioIn):
     msg = ""
     if body.muted is not None:
-        msg = mac_control.set_mute(body.muted)
+        msg = system.host.set_mute(body.muted)
     elif body.volume is not None:
-        msg = mac_control.set_volume(body.volume)
+        msg = system.host.set_volume(body.volume)
     elif body.delta is not None:
-        msg = mac_control.adjust_volume(body.delta)
-    return {"message": msg, **mac_control.media_snapshot()}
+        msg = system.host.adjust_volume(body.delta)
+    return {"message": msg, **system.media_snapshot()}
 
 
 @app.post("/api/media/spotify")
 def media_spotify(body: SpotifyIn):
     if body.query:
-        msg = mac_control.spotify_play(body.query)
+        msg = system.host.media_play(body.query)
     elif body.action:
-        msg = mac_control.spotify_control(body.action)
+        msg = system.host.media_control(body.action)
     else:
         raise HTTPException(400, "Provide action or query")
-    return {"message": msg, **mac_control.media_snapshot()}
+    return {"message": msg, **system.media_snapshot()}
 
 
 # Built dashboard, served from the same origin when present.
@@ -457,6 +462,7 @@ def main():
     url = f"http://{cfg.host}:{cfg.port}"
     print("\n  ✦ VEGA Core is running\n")
     print(f"    Dashboard   {url}" + ("" if _dist.is_dir() else "  (not built: cd dashboard && npm run build)"))
+    print(f"    Computer    {system.host.os_name} ({system.host.kind})")
     print(f"    Local       {cfg.local_model}")
     print(f"    Cloud       {brain.cloud.label if brain.cloud else 'off'}")
     print(f"    Voice       wake word {'on' if cfg.wake_on_start else 'off'} · \"Hey {cfg.wake_word.title()}\"\n")

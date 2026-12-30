@@ -305,9 +305,9 @@ class _ScriptedOllama:
 
 
 def test_a_false_done_is_never_said_and_the_tool_gets_called(brain, monkeypatch):
-    from vega import mac_control
+    from vega import system
 
-    monkeypatch.setattr(mac_control.timers, "add", lambda secs, label="Timer": {"id": 1, "label": label})
+    monkeypatch.setattr(system.timers, "add", lambda secs, label="Timer": {"id": 1, "label": label})
     brain.local = fake = _ScriptedOllama("Done, sir. Timer set.", _call("set_timer", minutes=2), "Done, sir.")
     events = list(brain.respond("set a timer for 2 minutes"))
     said = "".join(e.get("text", "") for e in events if e["type"] == "token")
@@ -327,11 +327,9 @@ def test_chat_streams_straight_away(brain):
     assert [e["text"] for e in events if e["type"] == "token"] == ["Good", " evening,", " sir."]
 
 
-def test_a_repeated_tool_call_isnt_done_twice(brain, monkeypatch):
-    from vega import mac_control
-
+def test_a_repeated_tool_call_isnt_done_twice(brain, monkeypatch, fake_host):
     calls = []
-    monkeypatch.setattr(mac_control, "adjust_volume", lambda delta: calls.append(delta) or "Volume now 60%.")
+    monkeypatch.setattr(fake_host, "adjust_volume", lambda delta: calls.append(delta) or "Volume now 60%.")
     again = _call("adjust_volume", delta=10)
     brain.local = _ScriptedOllama(again, again, again, "never reached")
     events = list(brain.respond("turn the volume up a bit"))

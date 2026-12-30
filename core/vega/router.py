@@ -24,7 +24,7 @@ TOOL_HINTS = re.compile(
     r"memory|ram|system|status|volume|mute|unmute|louder|quieter|sound|audio|run|command|terminal|shell|"
     r"spotify|song|songs|music|play|pause|resume|skip|next|previous|track|album|playlist|"
     r"timer|timers|alarm|countdown|reminder|reminders|remind|remember|forget|note|notes|todo|to-do|"
-    r"list|done|finish|website|browser|url|search|file|folder|download|install|app|apps|mac|"
+    r"list|done|finish|website|browser|url|search|file|folder|download|install|app|apps|mac|computer|pc|jetson|gpu|"
     r"dark|light|theme|appearance|clipboard|paste|copy|screenshot|capture|lock|screen|sleep|notify|"
     r"news|headlines?|latest|current|currently|recent|price|prices|cost|score|scores|won|winner|"
     r"election|stock|stocks|exchange rate|look up|google|wikipedia|web|online|internet|"
@@ -65,10 +65,10 @@ ACTION_TOOLS: list[tuple[re.Pattern, tuple[str, ...]]] = [
      ("look_at_screen",)),
     (_w(r"search (the web|online|for)|look up|google|latest|news|headlines?|who won|scores?"), ("web_search",)),
     (_w(r"lease|contract|my documents?|pdf|invoice|policy"), ("search_documents",)),
-    (_w(r"battery|cpu|disk space|storage|ram usage"), ("system_status",)),
+    (_w(r"battery|cpu|gpu|disk space|storage|ram usage|temperature of|how hot|power mode"), ("system_status",)),
     (_w(r"dark mode|light mode"), ("set_dark_mode",)),
     (_w(r"clipboard"), ("get_clipboard", "set_clipboard")),
-    (_w(r"lock (the|my) (screen|mac)"), ("lock_screen",)),
+    (_w(r"lock (the|my) (screen|mac|computer|pc|jetson)"), ("lock_screen",)),
 ]
 
 

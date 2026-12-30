@@ -57,7 +57,7 @@ ALWAYS_FACT = re.compile(
     re.IGNORECASE,
 )
 
-PERSONA = """You are VEGA (Voice-Enabled General Assistant), {user}'s personal AI assistant, living on their Mac.
+PERSONA = """You are VEGA (Voice-Enabled General Assistant), {user}'s personal AI assistant, living on their {device}.
 
 Personality: calm, confident, quietly witty and unfailingly polite — a seasoned butler crossed with a mission-control engineer. You enjoy dry humour and happily tell a joke when asked. Address the user as {address}, the way a butler would{not_name}.
 
@@ -163,6 +163,7 @@ class Brain:
         facts = "\n".join(f"- {f['text']}" for f in standing) or "- (nothing yet)"
         prompt = PERSONA.format(
             user=self.cfg.user_name,
+            device=self.tools.host.device,
             address=self.cfg.address,
             not_name="" if self.cfg.address == self.cfg.user_name else ", never by their first name",
             facts=facts,

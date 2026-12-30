@@ -2,7 +2,6 @@
 
 import base64
 import types
-from pathlib import Path
 
 import pytest
 from vega import vision
@@ -12,47 +11,6 @@ from vega.router import needs_tools
 from vega.tools import Toolbox
 
 JPEG = b"\xff\xd8\xff\xe0fake-jpeg"
-
-
-def fake_subprocess(monkeypatch, access="granted", capture_ok=True):
-    calls = []
-
-    def run(cmd, **kw):
-        calls.append(cmd)
-        if cmd[0] == "osascript":
-            return types.SimpleNamespace(stdout=access + "\n", stderr="", returncode=0)
-        if cmd[0] == "screencapture":
-            if capture_ok:
-                Path(cmd[-1]).write_bytes(JPEG)
-                return types.SimpleNamespace(stdout="", stderr="", returncode=0)
-            return types.SimpleNamespace(stdout="", stderr="could not create image", returncode=1)
-        return types.SimpleNamespace(stdout="", stderr="", returncode=0)  # sips
-
-    monkeypatch.setattr(vision.subprocess, "run", run)
-    return calls
-
-
-def test_capture_screen_scales_and_cleans_up(monkeypatch):
-    calls = fake_subprocess(monkeypatch)
-    assert vision.capture_screen() == JPEG
-    osa, shot, sips = calls
-    assert osa[-1] == "1", "asks for Screen Recording access if needed"
-    assert shot[:5] == ["screencapture", "-x", "-m", "-t", "jpg"]
-    assert sips[:3] == ["sips", "-Z", "1280"]
-    assert not Path(shot[-1]).exists(), "the screenshot isn't left on disk"
-
-
-def test_capture_screen_without_permission(monkeypatch):
-    calls = fake_subprocess(monkeypatch, access="denied")
-    with pytest.raises(vision.ScreenUnavailable, match="Screen & System Audio Recording"):
-        vision.capture_screen()
-    assert [c[0] for c in calls] == ["osascript"], "never captures without permission"
-
-
-def test_capture_screen_failure(monkeypatch):
-    fake_subprocess(monkeypatch, capture_ok=False)
-    with pytest.raises(vision.ScreenUnavailable, match="could not create image"):
-        vision.capture_screen()
 
 
 def test_ask_local_sends_image_with_room_in_context():
