@@ -50,6 +50,39 @@ export interface Status {
   user_name: string;
 }
 
+export interface HostInfo {
+  kind: "mac" | "linux" | "jetson" | string;
+  os: string;
+  device: string;
+  model?: string;
+  capabilities: string[];
+}
+
+export interface SystemInfo {
+  cpu: number;
+  memory: { used: number; total: number };
+  disk: { free: number; total: number };
+  battery: { percent: number; plugged: boolean } | null;
+  /** Integrated GPU load (Jetson), in percent. */
+  gpu?: number | null;
+  temps?: { cpu?: number; gpu?: number };
+  power_mode?: string | null;
+  host?: HostInfo;
+}
+
+/** What to call the computer in headings: "This Mac", "Jetson Orin Nano Super", "This computer". */
+export function hostLabel(host?: HostInfo): string {
+  if (!host) return "This computer";
+  if (host.kind === "mac") return "This Mac";
+  if (host.kind === "jetson") return host.model || "This Jetson";
+  return "This computer";
+}
+
+/** Whether the page was opened as the full-screen touch kiosk (?kiosk=1 or #/kiosk). */
+export function isKiosk(loc: { search: string; hash: string } = location): boolean {
+  return new URLSearchParams(loc.search).has("kiosk") || loc.hash === "#/kiosk";
+}
+
 export interface FactItem {
   id: number;
   ts: number;

@@ -5,7 +5,7 @@ import { api, type ToolSpec, type Vega } from "../vega";
 
 type SkillCategory =
   | "Audio & Media"
-  | "Mac Control"
+  | "Device Control"
   | "Knowledge & Web"
   | "Memory & Notes"
   | "Execution"
@@ -20,12 +20,12 @@ interface SkillMeta {
 const SKILL_META: Record<string, SkillMeta> = {
   set_mute: {
     category: "Audio & Media",
-    example: "Mute my Mac",
+    example: "Mute the sound",
     fallbackParams: { muted: { type: "boolean", description: "true to mute, false to unmute" } },
   },
   set_volume: {
     category: "Audio & Media",
-    example: "Set my Mac volume to 40%",
+    example: "Set the volume to 40%",
     fallbackParams: { level: { type: "integer", description: "Volume 0–100" } },
   },
   adjust_volume: {
@@ -51,36 +51,36 @@ const SKILL_META: Record<string, SkillMeta> = {
   look_at_screen: { category: "Knowledge & Web", example: "What does this error on my screen say?" },
   search_documents: { category: "Knowledge & Web", example: "What's the notice period in my lease?" },
   add_document: { category: "Knowledge & Web", example: "Add ~/Downloads/lease.pdf to my documents" },
-  get_datetime: { category: "Mac Control", example: "What date and time is it right now?" },
-  system_status: { category: "Mac Control", example: "Check my Mac CPU, memory, disk, and battery." },
+  get_datetime: { category: "Device Control", example: "What date and time is it right now?" },
+  system_status: { category: "Device Control", example: "Check my CPU, memory, disk, and battery." },
   open_app: {
-    category: "Mac Control",
+    category: "Device Control",
     example: "Open Spotify",
-    fallbackParams: { name: { type: "string", description: "macOS app name" } },
+    fallbackParams: { name: { type: "string", description: "App name" } },
   },
   quit_app: {
-    category: "Mac Control",
+    category: "Device Control",
     example: "Quit Slack",
     fallbackParams: { name: { type: "string", description: "Running app name" } },
   },
   open_url: {
-    category: "Mac Control",
+    category: "Device Control",
     example: "Open https://github.com in my browser",
     fallbackParams: { url: { type: "string", description: "Website URL" } },
   },
   set_dark_mode: {
-    category: "Mac Control",
-    example: "Switch my Mac to Dark Mode",
+    category: "Device Control",
+    example: "Switch to Dark Mode",
     fallbackParams: { enabled: { type: "boolean", description: "true for dark, false for light" } },
   },
-  get_clipboard: { category: "Mac Control", example: "What is on my clipboard right now?" },
+  get_clipboard: { category: "Device Control", example: "What is on my clipboard right now?" },
   set_clipboard: {
-    category: "Mac Control",
+    category: "Device Control",
     example: "Copy 'hello from VEGA' to my clipboard",
     fallbackParams: { text: { type: "string", description: "Text to copy" } },
   },
-  take_screenshot: { category: "Mac Control", example: "Take a screenshot and save it to Desktop" },
-  lock_screen: { category: "Mac Control", example: "Lock my Mac screen" },
+  take_screenshot: { category: "Device Control", example: "Take a screenshot and save it to Desktop" },
+  lock_screen: { category: "Device Control", example: "Lock my screen" },
   set_timer: {
     category: "Memory & Notes",
     example: "Set a 5 minute timer for coffee",
@@ -128,7 +128,7 @@ const SKILL_META: Record<string, SkillMeta> = {
 
 const ORDER: SkillCategory[] = [
   "Audio & Media",
-  "Mac Control",
+  "Device Control",
   "Knowledge & Web",
   "Memory & Notes",
   "Execution",
@@ -152,7 +152,7 @@ export function Skills({ vega }: { vega: Vega }) {
     const map = new Map<SkillCategory, ToolSpec[]>();
     for (const cat of ORDER) map.set(cat, []);
     for (const t of tools) {
-      const cat = SKILL_META[t.name]?.category ?? "Mac Control";
+      const cat = SKILL_META[t.name]?.category ?? "Device Control";
       if (activeCat !== "All" && cat !== activeCat) continue;
       if (q && !t.name.toLowerCase().includes(q) && !t.description.toLowerCase().includes(q)) continue;
       map.get(cat)!.push(t);
