@@ -24,7 +24,7 @@ LISTEN_WINDOW = 8.0     # seconds to start talking after the wake word / push-to
 FOLLOW_UP_WINDOW = 5.0  # seconds after a reply in which no wake word is needed
 NORMAL_MARGIN = 12.0    # dB above the noise floor that counts as speech
 BARGE_MARGIN = 24.0     # stricter while VEGA is speaking, so it doesn't hear itself
-COMMAND_PROMPT = "A voice command to VEGA, a personal assistant on a Mac."
+COMMAND_PROMPT = "A voice command to VEGA, a personal assistant on a computer."
 
 # Whisper's usual spellings of "Vega" without a prompt.
 WAKE_VARIANTS = ["vega", "vegas", "vaga", "bega", "veiga", "vayga", "vegah", "vika", "vegga"]
@@ -150,7 +150,7 @@ class VoiceLoop:
         with self._stt_lock:
             if self.stt is None:
                 try:
-                    self.stt = STT(self.cfg.stt_model, self.cfg.models_dir)
+                    self.stt = STT(self.cfg.stt_model, self.cfg.models_dir, self.cfg.stt_device)
                 except Exception:
                     pass  # _run reports it if voice is actually used
 
@@ -159,7 +159,7 @@ class VoiceLoop:
         try:
             self._load_stt()
             if self.stt is None:
-                self.stt = STT(self.cfg.stt_model, self.cfg.models_dir)
+                self.stt = STT(self.cfg.stt_model, self.cfg.models_dir, self.cfg.stt_device)
             self.mic = Mic()
             self.mic.start()
         except Exception as e:  # MicUnavailable, or STT failing to load

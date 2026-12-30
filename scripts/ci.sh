@@ -43,5 +43,11 @@ echo "=== [3/3] Security · Bandit SAST & pip-audit ==="
   "$ROOT/.venv/bin/pip-audit" -r requirements-dev.txt --progress-spinner off
 )
 
+if command -v shellcheck >/dev/null; then
+  echo ""
+  echo "=== Shell scripts · shellcheck ==="
+  shellcheck -S warning "$ROOT"/scripts/*.sh
+fi
+
 echo ""
 echo "✓ All VEGA CI checks passed!"

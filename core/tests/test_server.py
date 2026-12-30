@@ -94,7 +94,7 @@ def test_briefing_endpoint_never_prompts_for_calendar(client, monkeypatch):
     server = sys.modules["vega.server"]
     seen = {}
 
-    def fake_compose(user, city, memory, request_calendar=False):
+    def fake_compose(user, city, memory, request_calendar=False, calendar=True):
         seen["request_calendar"] = request_calendar
         return {"greeting": f"Good morning, {user}.", "date": "x", "text": "Good morning.", "notes": []}
 
@@ -102,6 +102,13 @@ def test_briefing_endpoint_never_prompts_for_calendar(client, monkeypatch):
     r = client.get("/api/briefing")
     assert r.status_code == 200 and r.json()["text"] == "Good morning."
     assert seen["request_calendar"] is False
+
+
+def test_system_endpoint_reports_the_host(client, fake_host):
+    fake_host.stats = lambda: {"battery": None, "gpu": 12.5, "temps": {"cpu": 50.0}, "power_mode": "MAXN_SUPER"}
+    data = client.get("/api/system").json()
+    assert data["gpu"] == 12.5 and data["temps"] == {"cpu": 50.0} and data["power_mode"] == "MAXN_SUPER"
+    assert data["host"]["kind"] == "mac" and "audio" in data["host"]["capabilities"]
 
 
 def test_first_voice_turn_of_the_morning_gets_the_briefing(client, monkeypatch):
@@ -167,4 +174,7 @@ def test_documents_upload_search_and_delete(client, monkeypatch):
     assert client.post("/api/documents/path", json={"path": missing}).status_code == 404
     assert client.post("/api/documents/path", json={"path": "/etc"}).status_code == 403
     assert client.post("/api/documents/path", json={"path": "~/../../etc"}).status_code == 403
+    assert client.post("/api/documents/path", json={"path": "/media/../etc"}).status_code == 403
+    for drive in ("/Volumes/USB/x.pdf", "/media/sir/USB/x.pdf", "/run/media/sir/USB/x.pdf", "/mnt/usb/x.pdf"):
+        assert server._readable_path(drive) == Path(drive), drive
     assert client.delete("/api/documents/999").status_code == 404

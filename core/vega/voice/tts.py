@@ -1,4 +1,5 @@
-"""Text-to-speech: Kokoro (local neural voice) with macOS `say` as fallback.
+"""Text-to-speech: Kokoro (local neural voice) with the system voice as fallback
+(macOS `say`; espeak-ng or spd-say on Linux).
 
 Replies stream in token by token. They're cut into speakable pieces as they
 arrive (the first at a comma, so VEGA starts talking sooner), each piece is
@@ -164,7 +165,11 @@ class TTS:
 
     @property
     def label(self) -> str:
-        return f"Kokoro · {self.voice}" if self.kokoro else f"macOS · {self.say_voice}"
+        if self.kokoro:
+            return f"Kokoro · {self.voice}"
+        from .. import system
+
+        return f"{system.host.voice_label} · {self.say_voice}"
 
     @property
     def speaking(self) -> bool:
@@ -253,7 +258,17 @@ class TTS:
                 self._working(gen, -1)
 
     def _speak_say(self, gen: int, text: str) -> None:
-        self._proc = subprocess.Popen(["say", "-v", self.say_voice, "-r", "190", text])
+        from .. import system
+
+        cmd = system.host.speak_command(self.say_voice, text)
+        if cmd is None:
+            self._note_error("no voice: run voice-setup for Kokoro, or install espeak-ng")
+            return
+        try:
+            self._proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as e:
+            self._note_error(f"the system voice failed: {e}")
+            return
         while self._proc.poll() is None:
             if gen != self._gen:
                 self._proc.terminate()

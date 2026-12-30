@@ -59,7 +59,7 @@ export function Documents() {
     if (!p) return;
     try {
       await api("/api/documents/path", { method: "POST", body: JSON.stringify({ path: p }) });
-      toast("Indexing from this Mac…", "info");
+      toast("Indexing from this computer…", "info");
       setPath("");
       window.setTimeout(load, 300);
     } catch {
@@ -105,7 +105,7 @@ export function Documents() {
               <Upload size={16} className="blue-text" />
               Add documents
             </h2>
-            <span className="label">Stays on this Mac</span>
+            <span className="label">Stays on this computer</span>
           </div>
 
           <button

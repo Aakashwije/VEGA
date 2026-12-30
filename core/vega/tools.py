@@ -1,14 +1,14 @@
-"""VEGA's toolbox: things the local brain can do on this Mac."""
+"""VEGA's toolbox: things the local brain can do on the computer it runs on."""
 
 import datetime
-import shutil
 import subprocess
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable
 
 import psutil
 
-from . import briefing, documents, mac_control, vision, web
+from . import briefing, documents, system, vision, web
 from .memory import Memory
 
 # confirm(tool_name, human_readable_action) -> approved?
@@ -44,15 +44,13 @@ class Tool:
         }
 
 
-def _run(cmd: list[str], timeout: int = 15) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-
-
 class Toolbox:
     def __init__(self, memory: Memory, confirm: Confirm, cloud_available: bool,
                  search_backends: tuple[str, ...] = (), city: str = "", user_name: str = "sir",
-                 see: See | None = None, docs: "documents.DocumentStore | None" = None):
+                 see: See | None = None, docs: "documents.DocumentStore | None" = None,
+                 host: "system.Host | None" = None):
         self.memory = memory
+        self.host = host or system.host
         self.confirm = confirm
         self.search_backends = search_backends
         self.city = city
@@ -93,105 +91,140 @@ class Toolbox:
         def get_datetime():
             return datetime.datetime.now().strftime("%A %d %B %Y, %H:%M")
 
-        @self.add("system_status", "Get this Mac's CPU, memory, disk and battery status.")
+        host = self.host
+        on = f"this {host.device}"  # "this Mac", "this computer", "this Jetson"
+
+        readings = "CPU, memory, disk and battery" if host.kind == "mac" else "CPU, GPU, memory, disk, temperature"
+        @self.add("system_status", f"Get {on}'s {readings} status.")
         def system_status():
             vm = psutil.virtual_memory()
             disk = psutil.disk_usage("/")
-            batt = psutil.sensors_battery()
+            extra = host.stats()
             parts = [
                 f"CPU {psutil.cpu_percent(interval=0.3):.0f}%",
                 f"Memory {vm.used / 2**30:.1f}/{vm.total / 2**30:.0f} GB",
                 f"Disk {disk.free / 2**30:.0f} GB free of {disk.total / 2**30:.0f} GB",
             ]
-            if batt:
-                parts.append(f"Battery {batt.percent:.0f}% ({'charging' if batt.power_plugged else 'on battery'})")
+            if extra.get("gpu") is not None:
+                parts.append(f"GPU {extra['gpu']:.0f}%")
+            temps = extra.get("temps") or {}
+            if temps:
+                parts.append("Temperature " + ", ".join(f"{k.upper()} {v:.0f}°C" for k, v in temps.items()))
+            if batt := extra.get("battery"):
+                parts.append(f"Battery {batt['percent']:.0f}% ({'charging' if batt['plugged'] else 'on battery'})")
+            if mode := extra.get("power_mode"):
+                parts.append(f"Power mode {mode}")
             return "; ".join(parts)
 
-        @self.add("open_app", "Open a macOS application by name.",
-                  {"name": ("string", "App name, e.g. 'Safari', 'Spotify', 'Visual Studio Code'")})
-        def open_app(name):
-            r = _run(["open", "-a", name])
-            return f"Opened {name}." if r.returncode == 0 else f"Could not open {name}: {r.stderr.strip()}"
+        if host.has(system.APPS):
+            @self.add("open_app", f"Open an application on {on} by name.",
+                      {"name": ("string", "App name, e.g. 'Firefox', 'Spotify', 'Visual Studio Code'")})
+            def open_app(name):
+                return host.open_app(name)
 
-        @self.add("open_url", "Open a website in the default browser.",
-                  {"url": ("string", "Full URL, e.g. https://github.com")})
-        def open_url(url):
-            if not url.startswith(("http://", "https://")):
-                url = "https://" + url
-            _run(["open", url])
-            return f"Opened {url}."
+            @self.add("open_url", "Open a website in the default browser.",
+                      {"url": ("string", "Full URL, e.g. https://github.com")})
+            def open_url(url):
+                if not url.startswith(("http://", "https://")):
+                    url = "https://" + url
+                return host.open_url(url)
 
-        @self.add("set_volume", "Set the Mac's output volume.",
-                  {"level": ("integer", "Volume from 0 (mute) to 100")})
-        def set_volume(level):
-            return mac_control.set_volume(level)
+        if host.has(system.AUDIO):
+            @self.add("set_volume", f"Set {on}'s output volume.",
+                      {"level": ("integer", "Volume from 0 (mute) to 100")})
+            def set_volume(level):
+                return host.set_volume(level)
 
-        @self.add("set_mute", "Mute or unmute the Mac's audio while keeping the previous volume level.",
-                  {"muted": ("boolean", "true to mute, false to unmute")})
-        def set_mute(muted):
-            return mac_control.set_mute(bool(muted))
+            @self.add("set_mute", f"Mute or unmute {on}'s audio while keeping the previous volume level.",
+                      {"muted": ("boolean", "true to mute, false to unmute")})
+            def set_mute(muted):
+                return host.set_mute(bool(muted))
 
-        @self.add("adjust_volume", "Raise or lower the Mac's volume by a relative percentage.",
-                  {"delta": ("integer", "Positive to turn up (e.g. 15) or negative to turn down (e.g. -15)")})
-        def adjust_volume(delta):
-            return mac_control.adjust_volume(int(delta))
+            @self.add("adjust_volume", f"Raise or lower {on}'s volume by a relative percentage.",
+                      {"delta": ("integer", "Positive to turn up (e.g. 15) or negative to turn down (e.g. -15)")})
+            def adjust_volume(delta):
+                return host.adjust_volume(int(delta))
 
-        @self.add("spotify_control", "Control Spotify playback on this Mac (play, pause, toggle, next, previous, status).",
-                  {"action": ("string", "One of: play, pause, toggle, next, previous, status")})
-        def spotify_control(action):
-            return mac_control.spotify_control(action)
+        if host.has(system.MEDIA):
+            player = host.player_name
+            @self.add("spotify_control", f"Control music playback in {player} (play, pause, toggle, next, "
+                      "previous, status).",
+                      {"action": ("string", "One of: play, pause, toggle, next, previous, status")})
+            def spotify_control(action):
+                return host.media_control(action)
 
-        @self.add("spotify_play", "Play a song, artist, album, playlist, or Spotify URL/URI on Spotify.",
-                  {"query": ("string", "Song/artist search query or Spotify URL/URI")})
-        def spotify_play(query):
-            return mac_control.spotify_play(query)
+            @self.add("spotify_play", "Play a song, artist, album, playlist, or Spotify URL/URI on Spotify.",
+                      {"query": ("string", "Song/artist search query or Spotify URL/URI")})
+            def spotify_play(query):
+                return host.media_play(query)
 
-        @self.add("set_timer", "Set a countdown timer that alerts with a macOS notification and sound.",
+        alert = "a notification and sound" if host.has(system.NOTIFY) else "an alert"
+        @self.add("set_timer", f"Set a countdown timer that alerts with {alert}.",
                   {"minutes": ("number", "Duration in minutes (e.g. 5 or 0.5 for 30 seconds)"),
                    "label": ("string", "Short label for the timer, e.g. 'Coffee' or 'Stand up'")})
         def set_timer(minutes, label="Timer"):
             secs = max(1, int(round(float(minutes) * 60)))
-            info = mac_control.timers.add(secs, label)
+            info = system.timers.add(secs, label)
             return f"Timer #{info['id']} set for {minutes:g} min ({info['label']})."
 
         @self.add("list_timers", "List active countdown timers and their remaining time.")
         def list_timers():
-            active = mac_control.timers.list_active()
+            active = system.timers.list_active()
             if not active:
                 return "No active timers."
             return "\n".join(f"#{t['id']} {t['label']}: {t['remaining_seconds']}s left" for t in active)
 
-        @self.add("add_reminder", "Create a native Apple Reminder on this Mac.",
-                  {"title": ("string", "Reminder title"),
-                   "due_minutes": ("integer", "Optional minutes from now (0 for no due time)")})
-        def add_reminder(title, due_minutes=0):
-            due = int(due_minutes) if due_minutes and int(due_minutes) > 0 else None
-            return mac_control.add_reminder(title, due_minutes=due)
+        if host.has(system.REMINDERS):
+            @self.add("add_reminder", f"Create a native Apple Reminder on {on}.",
+                      {"title": ("string", "Reminder title"),
+                       "due_minutes": ("integer", "Optional minutes from now (0 for no due time)")})
+            def add_reminder(title, due_minutes=0):
+                due = int(due_minutes) if due_minutes and int(due_minutes) > 0 else None
+                return host.add_reminder(title, due_minutes=due)
+        else:
+            @self.add("add_reminder", "Remind the user of something: saves it as a to-do and, with a due "
+                      f"time, alerts with {alert} when it's due.",
+                      {"title": ("string", "What to remind them of"),
+                       "due_minutes": ("integer", "Optional minutes from now (0 for no due time)")})
+            def add_reminder(title, due_minutes=0):
+                title = title.strip()
+                if not title:
+                    return "Reminder title cannot be empty."
+                note = mem.add_note(title)
+                due = int(due_minutes) if due_minutes and int(due_minutes) > 0 else 0
+                if not due:
+                    return f"Added reminder “{title}” to your to-dos (#{note})."
+                system.timers.add(due * 60, "Reminder", message=title)
+                return f"I'll remind you about “{title}” in {due} min (also saved as to-do #{note})."
 
-        @self.add("quit_app", "Quit a running macOS application gracefully.",
-                  {"name": ("string", "Application name, e.g. 'Spotify', 'Slack', 'Safari'")})
-        def quit_app(name):
-            return mac_control.quit_app(name)
+        if host.has(system.APPS):
+            @self.add("quit_app", f"Quit a running application on {on} gracefully.",
+                      {"name": ("string", "Application name, e.g. 'Spotify', 'Slack', 'Firefox'")})
+            def quit_app(name):
+                return host.quit_app(name)
 
-        @self.add("set_dark_mode", "Switch macOS appearance between Dark Mode and Light Mode.",
-                  {"enabled": ("boolean", "true for Dark Mode, false for Light Mode")})
-        def set_dark_mode(enabled):
-            return mac_control.set_dark_mode(bool(enabled))
+        if host.has(system.DARK_MODE):
+            @self.add("set_dark_mode", "Switch the desktop appearance between Dark Mode and Light Mode.",
+                      {"enabled": ("boolean", "true for Dark Mode, false for Light Mode")})
+            def set_dark_mode(enabled):
+                return host.set_dark_mode(bool(enabled))
 
-        @self.add("get_clipboard", "Read the current text contents of the Mac clipboard.")
-        def get_clipboard():
-            return mac_control.get_clipboard()
+        if host.has(system.CLIPBOARD):
+            @self.add("get_clipboard", "Read the current text contents of the clipboard.")
+            def get_clipboard():
+                return host.get_clipboard()
 
-        @self.add("set_clipboard", "Copy text onto the Mac clipboard.",
-                  {"text": ("string", "Text to copy to clipboard")})
-        def set_clipboard(text):
-            return mac_control.set_clipboard(text)
+            @self.add("set_clipboard", "Copy text onto the clipboard.",
+                      {"text": ("string", "Text to copy to clipboard")})
+            def set_clipboard(text):
+                return host.set_clipboard(text)
 
-        @self.add("take_screenshot", "Capture a screenshot of this Mac and save it to Desktop.")
-        def take_screenshot():
-            return mac_control.take_screenshot()
+        if host.has(system.SCREENSHOT):
+            @self.add("take_screenshot", f"Capture a screenshot of {on} and save it to the Desktop.")
+            def take_screenshot():
+                return host.take_screenshot()
 
-        if self.see:
+        if self.see and host.has(system.SCREEN_VISION):
             @self.add("look_at_screen", "Look at the user's screen right now and answer a question about "
                       "it: what's open, an error message, text to read or summarise.",
                       {"question": ("string", "What to find out, e.g. 'What does this error say?'")})
@@ -202,17 +235,18 @@ class Toolbox:
                     return f"I can't see the screen: {e}."
                 return "What the screen shows: " + self.see(question, image)
 
-        @self.add("lock_screen", "Lock the Mac screen / sleep the display immediately.")
-        def lock_screen():
-            return mac_control.lock_screen()
+        if host.has(system.LOCK):
+            @self.add("lock_screen", f"Lock {on}'s screen / sleep the display immediately.")
+            def lock_screen():
+                return host.lock_screen()
 
-        @self.add("run_shell", "Run a zsh shell command on this Mac and return its output. "
+        shell_name = Path(host.shell).name
+        @self.add("run_shell", f"Run a {shell_name} shell command on {on} and return its output. "
                   "Use only when no other tool fits.",
                   {"command": ("string", "The shell command to run")}, needs_confirm=True)
         def run_shell(command):
-            shell_bin = shutil.which("zsh") or "/bin/sh"
             r = subprocess.run(command, shell=True, capture_output=True, text=True,  # nosec B602
-                               timeout=60, executable=shell_bin)
+                               timeout=60, executable=host.shell)
             out = (r.stdout + r.stderr).strip() or "(no output)"
             return f"exit {r.returncode}\n{out[:4000]}"
 
@@ -236,17 +270,18 @@ class Toolbox:
         def complete_note(id):
             return "Marked done." if mem.complete_note(int(id)) else f"No note #{id}."
 
-        @self.add("calendar", "List the user's Apple Calendar events for a day.",
-                  {"day": ("string", "today, tomorrow, a weekday name, or YYYY-MM-DD")})
-        def calendar(day="today"):
-            try:
-                d = briefing.parse_day(day)
-            except ValueError:
-                return f"Error: '{day}' isn't a day I understand. Use today, tomorrow, a weekday or YYYY-MM-DD."
-            try:
-                return briefing.format_events(briefing.calendar_events(d), d)
-            except briefing.CalendarUnavailable as e:
-                return f"I can't read the calendar: {e}."
+        if host.has(system.CALENDAR):
+            @self.add("calendar", "List the user's Apple Calendar events for a day.",
+                      {"day": ("string", "today, tomorrow, a weekday name, or YYYY-MM-DD")})
+            def calendar(day="today"):
+                try:
+                    d = briefing.parse_day(day)
+                except ValueError:
+                    return f"Error: '{day}' isn't a day I understand. Use today, tomorrow, a weekday or YYYY-MM-DD."
+                try:
+                    return briefing.format_events(briefing.calendar_events(d), d)
+                except briefing.CalendarUnavailable as e:
+                    return f"I can't read the calendar: {e}."
 
         home = f" (the user's home city is {self.city})" if self.city else ""
         @self.add("weather", f"Get the current weather and today's forecast for a city{home}.",
@@ -257,10 +292,11 @@ class Toolbox:
             except briefing.WeatherUnavailable as e:
                 return f"Weather is unavailable: {e}."
 
-        @self.add("daily_briefing", "Give the user's briefing: date, weather, today's calendar and to-dos. "
+        cal = "today's calendar and " if host.has(system.CALENDAR) else ""
+        @self.add("daily_briefing", f"Give the user's briefing: date, weather, {cal}to-dos. "
                   "Use for 'good morning', 'brief me' or 'what's my day like'.")
         def daily_briefing():
-            return briefing.compose(self.user_name, self.city, mem)["text"]
+            return briefing.compose(self.user_name, self.city, mem, calendar=host.has(system.CALENDAR))["text"]
 
         if self.docs and self.docs.embedder:
             @self.add("search_documents", "Search the user's own documents (PDFs, notes, files they added "
@@ -269,12 +305,10 @@ class Toolbox:
             def search_documents(query):
                 return documents.format_hits(query, self.docs.search(query))
 
-            @self.add("add_document", "Add a PDF or text file, or a whole folder, from this Mac to the "
+            @self.add("add_document", f"Add a PDF or text file, or a whole folder, from {on} to the "
                       "user's searchable documents.",
                       {"path": ("string", "File or folder path, e.g. '~/Downloads/lease.pdf'")}, needs_confirm=True)
             def add_document(path):
-                from pathlib import Path
-
                 target = Path(path).expanduser()
                 try:
                     if target.is_dir():

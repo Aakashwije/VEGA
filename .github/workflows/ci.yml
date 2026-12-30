@@ -100,6 +100,49 @@ jobs:
         working-directory: core
         run: pytest --cov=vega --cov-report=term-missing --cov-fail-under=55
 
+  core-linux-arm64:
+    name: Core · Linux ARM64 (Jetson-class) & Installer Scripts
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: core/requirements*.txt
+
+      - name: Install the full runtime (voice wheels must exist for aarch64)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libportaudio2 espeak-ng playerctl shellcheck
+          python -m pip install --upgrade pip
+          pip install -r core/requirements.txt -r core/requirements-dev.txt
+
+      - name: Shellcheck the Linux scripts
+        run: shellcheck -S warning scripts/*.sh
+
+      - name: Pytest suite
+        working-directory: core
+        run: pytest
+
+      - name: Host detection smoke test
+        working-directory: core
+        run: |
+          python - <<'PY'
+          from vega import system
+          from vega.voice.stt import STT  # noqa: F401  (faster-whisper imports on aarch64)
+          import kokoro_onnx, sounddevice  # noqa: F401
+          h = system.host
+          print(h.info(), h.stats())
+          assert h.kind == "linux", h.kind
+          assert "media" in h.capabilities, "playerctl was installed"
+          assert h.speak_command("en-gb", "hi")[0] == "espeak-ng"
+          PY
+
   security-audit:
     name: Security · Secrets, SAST & Dependency Audit
     runs-on: ubuntu-latest
@@ -172,7 +215,7 @@ jobs:
   ci-gate:
     name: CI Gate
     runs-on: ubuntu-latest
-    needs: [dashboard-quality, core-quality, security-audit, mac-app]
+    needs: [dashboard-quality, core-quality, core-linux-arm64, security-audit, mac-app]
     if: always()
     steps:
       - name: Evaluate pipeline gate
@@ -182,11 +225,13 @@ jobs:
           echo "| --- | --- |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Dashboard (Lint, Types, Tests, Bundle Budget) | \`${{ needs.dashboard-quality.result }}\` |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Core (Python 3.12 & 3.13, Ruff, Pytest, Coverage) | \`${{ needs.core-quality.result }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Core on Linux ARM64 (pytest, voice wheels, scripts) | \`${{ needs.core-linux-arm64.result }}\` |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Security (Gitleaks, Bandit SAST, npm & pip audit) | \`${{ needs.security-audit.result }}\` |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Mac App (Swift build, XCTest, DMG) | \`${{ needs.mac-app.result }}\` |" >> "$GITHUB_STEP_SUMMARY"
 
           if [ "${{ needs.dashboard-quality.result }}" != "success" ] || \
              [ "${{ needs.core-quality.result }}" != "success" ] || \
+             [ "${{ needs.core-linux-arm64.result }}" != "success" ] || \
              [ "${{ needs.security-audit.result }}" != "success" ] || \
              [ "${{ needs.mac-app.result }}" != "success" ]; then
             echo "::error::One or more required CI checks failed."
