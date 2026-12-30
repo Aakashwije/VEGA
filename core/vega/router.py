@@ -40,50 +40,45 @@ def needs_tools(text: str) -> bool:
     return bool(TOOL_HINTS.search(text))
 
 
-def _words(pattern: str) -> re.Pattern:
+def _w(pattern: str) -> re.Pattern:
     return re.compile(rf"\b({pattern})\b", re.IGNORECASE)
 
 
-# Which tools a request could need, by topic. Every schema the local model sees
-# has to be read before it answers (~170 tokens/s on an M2), so sending all of
-# them cost ~16 s; a request usually touches one or two topics.
-TOOL_GROUPS: list[tuple[re.Pattern, tuple[str, ...]]] = [
-    (_words(r"battery|disk|storage|cpu|memory|ram|system|status"), ("system_status",)),
-    (_words(r"open|launch|start|close|quit|kill|apps?|website|browser|url|go to"),
-     ("open_app", "quit_app", "open_url")),
-    (_words(r"volume|mute|unmute|louder|quieter|sound|audio"), ("set_volume", "set_mute", "adjust_volume")),
-    (_words(r"spotify|songs?|music|play|pause|resume|skip|next|previous|track|album|playlist"),
-     ("spotify_control", "spotify_play")),
-    (_words(r"timers?|alarm|countdown|reminders?|remind"), ("set_timer", "list_timers", "add_reminder")),
-    (_words(r"dark|light|theme|appearance"), ("set_dark_mode",)),
-    (_words(r"clipboard|paste|copy|copied"), ("get_clipboard", "set_clipboard")),
-    (_words(r"screenshot|capture|lock|screen|sleep|see|seeing|look|looking|window|tab|error|"
-            r"read this|this page"), ("look_at_screen", "take_screenshot", "lock_screen")),
-    (_words(r"run|command|terminal|shell|install|download|folder"), ("run_shell",)),
-    (_words(r"remember|forget|notes?|todo|to-do|list|done|finish"),
-     ("add_note", "list_notes", "complete_note")),
-    (_words(r"calendar|meetings?|schedule|agenda|events?|appointments?|busy|free|brief|briefing|"
-            r"morning|my day|today|tomorrow"), ("calendar", "daily_briefing")),
-    (_words(r"weather|rain|raining|temperature|forecast|umbrella|hot|cold|brief|briefing|morning"),
-     ("weather",)),
-    (_words(r"documents?|docs|pdfs?|contract|lease|manual|invoice|report|policy|according to|file"),
-     ("search_documents", "add_document")),
-    (_words(r"news|headlines?|latest|current|currently|recent|prices?|cost|scores?|won|winner|"
-            r"election|stocks?|exchange rate|look up|google|wikipedia|web|online|internet|search|"
-            r"website|url|page"), ("web_search", "read_webpage")),
+# Requests that clearly call for a particular tool. Naming the tool in the note before
+# the request makes a 4B model far more likely to call it instead of answering "Done"
+# from thin air, and lets the brain notice when it didn't.
+ACTION_TOOLS: list[tuple[re.Pattern, tuple[str, ...]]] = [
+    (_w(r"timers?|countdown"), ("set_timer", "list_timers")),
+    (_w(r"remind me|reminders?"), ("add_reminder",)),
+    (_w(r"volume|louder|quieter|turn (it|the sound|the music) (up|down)"), ("adjust_volume", "set_volume")),
+    (_w(r"mute|unmute"), ("set_mute",)),
+    (_w(r"pause|resume|skip|next (song|track)|previous (song|track)|stop the music"), ("spotify_control",)),
+    (_w(r"play"), ("spotify_play", "spotify_control")),
+    (_w(r"weather|forecast|raining|rain|umbrella|temperature outside"), ("weather",)),
+    (_w(r"calendar|meetings?|agenda|appointments?|what'?s on (today|tomorrow)|my schedule"), ("calendar",)),
+    (_w(r"brief me|briefing|my day"), ("daily_briefing",)),
+    (_w(r"open|launch"), ("open_app", "open_url")),
+    (_w(r"quit|close (the )?app"), ("quit_app",)),
+    (_w(r"notes?|to-?do( list)?"), ("add_note", "list_notes", "complete_note")),
+    (_w(r"remember (that|this|my)|don'?t forget that"), ("remember",)),
+    (_w(r"my screen|on (the|my) screen|screenshot|what am i looking at|this (page|window|error)"),
+     ("look_at_screen",)),
+    (_w(r"search (the web|online|for)|look up|google|latest|news|headlines?|who won|scores?"), ("web_search",)),
+    (_w(r"lease|contract|my documents?|pdf|invoice|policy"), ("search_documents",)),
+    (_w(r"battery|cpu|disk space|storage|ram usage"), ("system_status",)),
+    (_w(r"dark mode|light mode"), ("set_dark_mode",)),
+    (_w(r"clipboard"), ("get_clipboard", "set_clipboard")),
+    (_w(r"lock (the|my) (screen|mac)"), ("lock_screen",)),
 ]
 
-# Cheap, broadly useful and safe to offer with anything else.
-ALWAYS_TOOLS = ("get_datetime", "remember", "escalate_to_expert")
 
-
-def select_tools(text: str) -> set[str]:
-    """Names of the tools worth offering for `text` (only meaningful when needs_tools(text))."""
-    names = set(ALWAYS_TOOLS)
-    for pattern, group in TOOL_GROUPS:
+def likely_tools(text: str) -> list[str]:
+    """The tools `text` clearly calls for, most likely first (empty if none stands out)."""
+    out: list[str] = []
+    for pattern, tools in ACTION_TOOLS:
         if pattern.search(text):
-            names.update(group)
-    return names
+            out += [t for t in tools if t not in out]
+    return out
 
 
 @dataclass
