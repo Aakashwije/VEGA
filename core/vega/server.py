@@ -313,7 +313,9 @@ def _readable_path(raw: str) -> Path:
     full = os.path.realpath(os.path.expanduser(raw))
     if full.startswith(os.path.realpath(Path.home()) + os.sep):
         return Path(full)
-    if full.startswith("/Volumes/"):
+    if full.startswith("/Volumes/"):  # macOS drives
+        return Path(full)
+    if full.startswith("/media/") or full.startswith("/run/media/") or full.startswith("/mnt/"):  # Linux drives
         return Path(full)
     raise HTTPException(403, "Only files in your home folder or on a mounted drive can be indexed")
 

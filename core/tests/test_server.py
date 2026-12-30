@@ -174,4 +174,7 @@ def test_documents_upload_search_and_delete(client, monkeypatch):
     assert client.post("/api/documents/path", json={"path": missing}).status_code == 404
     assert client.post("/api/documents/path", json={"path": "/etc"}).status_code == 403
     assert client.post("/api/documents/path", json={"path": "~/../../etc"}).status_code == 403
+    assert client.post("/api/documents/path", json={"path": "/media/../etc"}).status_code == 403
+    for drive in ("/Volumes/USB/x.pdf", "/media/sir/USB/x.pdf", "/run/media/sir/USB/x.pdf", "/mnt/usb/x.pdf"):
+        assert server._readable_path(drive) == Path(drive), drive
     assert client.delete("/api/documents/999").status_code == 404
