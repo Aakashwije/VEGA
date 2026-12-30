@@ -10,6 +10,7 @@ from typing import Iterator
 
 import ollama
 
+from . import vision
 from .config import Config
 from .llm_cloud import make_cloud
 from .memory import Memory
@@ -46,7 +47,15 @@ class Brain:
         self.cloud = make_cloud(cfg)
         self.tools = Toolbox(self.memory, confirm, cloud_available=self.cloud is not None,
                              search_backends=cfg.search_backends, city=cfg.city,
-                             user_name=cfg.user_name)
+                             user_name=cfg.user_name, see=self._vision())
+
+    def _vision(self):
+        """The model that looks at screenshots, or None if vision is off."""
+        if self.cfg.vision == "cloud" and self.cloud:
+            return lambda question, image: vision.ask_cloud(self.cloud, question, image)
+        if self.cfg.vision in {"local", "cloud"}:
+            return lambda question, image: vision.ask_local(self.local, self.cfg.local_model, question, image)
+        return None
 
     # ---- prompts & history -------------------------------------------------
     def system_prompt(self, local: bool) -> str:

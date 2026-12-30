@@ -27,7 +27,8 @@ TOOL_HINTS = re.compile(
     r"news|headlines?|latest|current|currently|recent|price|prices|cost|score|scores|won|winner|"
     r"election|stock|stocks|exchange rate|look up|google|wikipedia|web|online|internet|"
     r"weather|rain|raining|temperature|forecast|umbrella|hot|cold|calendar|meeting|meetings|"
-    r"schedule|agenda|event|events|appointment|busy|free|brief|briefing|morning|my day)\b",
+    r"schedule|agenda|event|events|appointment|busy|free|brief|briefing|morning|my day|"
+    r"see|seeing|look|looking|window|tab|error|read this|this page|on screen)\b",
     re.IGNORECASE,
 )
 
