@@ -1,4 +1,8 @@
-"""Speech-to-text with faster-whisper (CPU, int8; no PyTorch needed)."""
+"""Speech-to-text with faster-whisper (CPU int8 by default; no PyTorch needed).
+
+VEGA_STT_DEVICE=cuda runs it on an NVIDIA GPU, a Jetson's included, when
+CTranslate2 was built with CUDA (the pip wheels for ARM64 are CPU-only).
+"""
 
 from pathlib import Path
 
@@ -12,13 +16,17 @@ HALLUCINATIONS = {
 
 
 class STT:
-    def __init__(self, model: str, models_dir: Path):
+    def __init__(self, model: str, models_dir: Path, device: str = "cpu"):
         from faster_whisper import WhisperModel
 
-        self.model = WhisperModel(
-            model, device="cpu", compute_type="int8",
-            download_root=str(models_dir / "whisper"),
-        )
+        root = str(models_dir / "whisper")
+        if device == "cuda":
+            try:
+                self.model = WhisperModel(model, device="cuda", compute_type="int8_float16", download_root=root)
+                return
+            except (RuntimeError, ValueError):
+                pass  # no CUDA in this CTranslate2 build: fall back to the CPU
+        self.model = WhisperModel(model, device="cpu", compute_type="int8", download_root=root)
 
     def transcribe(self, audio: np.ndarray, prompt: str | None = None) -> str:
         segments, _ = self.model.transcribe(

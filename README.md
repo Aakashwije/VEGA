@@ -4,14 +4,14 @@
 
 <h1 align="center">VEGA</h1>
 <p align="center"><b>Voice-Enabled General Assistant</b><br>
-A personal AI assistant that lives on your Mac, runs on a local model, and calls on a bigger model only when a task needs it.</p>
+A personal AI assistant that lives on your Mac, Ubuntu PC or NVIDIA Jetson, runs on a local model, and calls on a bigger model only when a task needs it.</p>
 
 ---
 
 ## How it works
 
 ```
-You ─► Router ─┬─► Local brain  (Qwen 3.5 4B on Ollama, tools on your Mac)
+You ─► Router ─┬─► Local brain  (Qwen 3.5 4B on Ollama, tools on your computer)
                │        └─ can hand off ─┐
                └────────────────────────► Cloud brain (Claude / any OpenAI-compatible API)
 ```
@@ -66,6 +66,52 @@ Turn on **Open VEGA at login** there to have it always running. Reopen the windo
 
 Because Core runs as VEGA.app's child, macOS asks for microphone, screen and automation access in VEGA's name, once. If Core is already running (for example from a terminal), the app just connects to it.
 
+### Ubuntu and NVIDIA Jetson
+
+VEGA runs on Ubuntu 22.04 or newer (x86-64 or ARM64) and on NVIDIA Jetson boards with JetPack 6, including the Jetson Orin Nano Super. One script sets everything up:
+
+```bash
+git clone https://github.com/Aakashwije/VEGA.git && cd VEGA
+./scripts/install-linux.sh             # add --kiosk to open VEGA full screen at login
+```
+
+It installs, skipping anything already there:
+
+| Step | What |
+|---|---|
+| System packages | PortAudio, espeak-ng, playerctl, notify-send, xclip / wl-clipboard, gnome-screenshot (apt, asks first) |
+| Python | A `.venv` on Python 3.12+. JetPack 6 ships 3.10, so it fetches 3.12 with `uv` |
+| Ollama | From ollama.com. On a Jetson that's the CUDA build, so Qwen runs on the GPU. Then pulls the models in `.env` |
+| Dashboard | Built with your Node 20+, or an official Node LTS downloaded into `data/tools` (checksum-checked) |
+| Voice | `voice-setup` (Kokoro and Whisper models) |
+| Start-up | A systemd user service that starts Core with your desktop and restarts it if it stops, plus a VEGA entry in the apps menu |
+
+```bash
+systemctl --user status vega          # is it running?
+journalctl --user -u vega -f          # follow the log
+./scripts/vega-kiosk.sh               # full-screen touch view (--window for the full dashboard)
+./scripts/install-linux.sh --uninstall
+```
+
+**What works on Linux.** VEGA offers only the tools your computer can use, so the local model never tries one that can't work:
+
+| macOS | Linux |
+|---|---|
+| Volume and mute | PipeWire (`wpctl`), PulseAudio (`pactl`) or ALSA (`amixer`) |
+| Spotify | `playerctl`: Spotify if it's open, or whatever is playing (a browser tab, VLC). There's no Spotify app for ARM64, so on a Jetson "play …" opens the Spotify web player |
+| Open / quit apps | The apps in your menu (`.desktop` entries), launched with `gtk-launch` |
+| Notifications, clipboard, screenshots, lock, dark mode | `notify-send`, `wl-clipboard`/`xclip`, `grim`/`scrot`/`gnome-screenshot`, `loginctl`, `gsettings` |
+| Apple Reminders | A to-do plus a timer that notifies you when it's due |
+| Apple Calendar | Not yet: the briefing leaves the calendar out |
+| `say` fallback voice | `espeak-ng` |
+
+Without a display (`--headless`), the desktop tools are left out and Core starts at boot.
+
+**Jetson Orin Nano Super.**
+- **System card:** the dashboard and `system_status` show GPU load, CPU and GPU temperatures and the power mode.
+- **Power mode:** `./scripts/install-linux.sh --max-power` switches to MAXN SUPER for the fastest replies.
+- **Speed:** Qwen 3.5 4B and the embedding model run on the GPU. Whisper and Kokoro run on the 6 CPU cores. Speech recognition can move to the GPU with `VEGA_STT_DEVICE=cuda`, but only if CTranslate2 was built with CUDA (the pip wheels for ARM64 are CPU-only).
+
 ### Dashboard
 
 ```bash
@@ -74,7 +120,13 @@ npm run build      # VEGA Core then serves it at http://127.0.0.1:7777
 npm run dev        # or: live-reload dev server at http://localhost:5173
 ```
 
-The dashboard has live chat with streaming replies, local and cloud route badges, tool steps, and Allow/Deny approval cards. It also shows live Mac stats, today's routing split, conversation history, an editable long-term memory, and the list of skills.
+It adapts to its screen:
+- **Phones** get a bottom tab bar.
+- **Tablets and 7" touchscreens** get an icon rail.
+- **Touch screens** get larger tap targets.
+- **Kiosk view:** `http://127.0.0.1:7777/?kiosk=1` is a full-screen, touch-first view for a dedicated screen. It has a big orb (tap to talk, tap again to interrupt), the clock, live stats, approval cards and one-tap actions (briefing, weather, music, volume, "Hey Vega").
+
+The dashboard has live chat with streaming replies, local and cloud route badges, tool steps, and Allow/Deny approval cards. It also shows live system stats (GPU and temperatures on a Jetson), today's routing split, conversation history, an editable long-term memory, and the list of skills.
 
 ### Voice
 
@@ -103,7 +155,7 @@ macOS will ask for microphone access for your terminal the first time. Barge-in 
 | *"Who won last night?"*, *"latest news"* | `web_search`: no API key. Engines are tried in order (`VEGA_SEARCH`, default DuckDuckGo → Google → Yahoo). `read_webpage` pulls a page's main text and never fetches local or private addresses. |
 | *"Will it rain?"*, *"What's on tomorrow?"* | `weather` (Open-Meteo, free; home city `VEGA_CITY`) and `calendar` (Apple Calendar via EventKit; macOS asks once). |
 | *"Hey Vega, …"* first thing in the morning | VEGA gives the **briefing** first (weather, what's left on your calendar, to-dos), once a day before `VEGA_BRIEFING_UNTIL`. Also on the dashboard's **Today** card. |
-| *"What does this error say?"* | `look_at_screen`: a screenshot read by Qwen itself (it supports images), so nothing leaves the Mac. Set `VEGA_VISION=cloud` to use the cloud model. macOS asks for Screen Recording once. |
+| *"What does this error say?"* | `look_at_screen`: a screenshot read by Qwen itself (it supports images), so nothing leaves your computer. Set `VEGA_VISION=cloud` to use the cloud model. macOS asks for Screen Recording once. |
 | *"What's the notice period in my lease?"* | Drop PDFs or text files (or a folder path) on the dashboard's **Documents** page. Passages that match a question go straight into VEGA's context. Everything stays local. |
 
 **Memory that scales.** Up to 40 facts all go into the prompt. Beyond that, VEGA includes pinned facts (📌 on the Memory page), safety facts (allergies, diet, medication) and the 15 most relevant to what you asked.
@@ -140,7 +192,7 @@ Any OpenAI-compatible provider (OpenAI, Groq, OpenRouter) works with `VEGA_CLOUD
 | `GET /api/briefing` | Today's greeting, weather, calendar, to-dos and spoken text |
 | `GET /api/documents` | Indexed documents and their status |
 | `POST /api/documents?name=…` | Upload a file as the raw body; indexed in the background |
-| `POST /api/documents/path` | `{"path": "~/Documents/Contracts"}` indexes a file or folder on this Mac |
+| `POST /api/documents/path` | `{"path": "~/Documents/Contracts"}` indexes a file or folder on this computer |
 | `GET /api/documents/search?q=…` | Passages by meaning |
 | `DELETE /api/documents/{id}` | Remove a document |
 | `PATCH /api/facts/{id}` | `{"text": …}` and/or `{"pinned": true}` |
@@ -152,6 +204,7 @@ Any OpenAI-compatible provider (OpenAI, Groq, OpenRouter) works with `VEGA_CLOUD
 - [x] **Phase 3: Voice.** "Hey Vega" wake word, Whisper speech-to-text, Kokoro text-to-speech, barge-in
 - [x] **Phase 4: Mac app.** Native SwiftUI notch and menu-bar app, ⌥Space HUD, runs Core for you, first-run setup, `.dmg` installer
 - [x] **Phase 5: Extended.** Web search, screen vision, document chat, calendar, briefings, memory search
+- [x] **Phase 6: Linux.** Ubuntu and NVIDIA Jetson support, installer and service, responsive dashboard and kiosk view
 
 ## Project layout
 
@@ -159,7 +212,8 @@ Any OpenAI-compatible provider (OpenAI, Groq, OpenRouter) works with `VEGA_CLOUD
 core/vega/      Python backend (FastAPI)
   brain.py      routing + local tool loop + streaming events
   router.py     local vs cloud decision
-  tools.py      what VEGA can do on your Mac
+  tools.py      what VEGA can do, offered per what the computer supports
+  system/       the computer VEGA runs on: macos.py, linux.py, jetson.py
   llm_cloud.py  pluggable cloud providers
   memory.py     SQLite: messages, facts, notes
   server.py     REST + WebSocket API
@@ -170,7 +224,8 @@ core/vega/      Python backend (FastAPI)
   semantic.py   embeddings and similarity search
   documents.py  document indexing and search
   voice/        mic + VAD, Whisper STT, Kokoro TTS, wake word & barge-in loop
-dashboard/      React + Vite web dashboard
+dashboard/      React + Vite web dashboard (responsive, with a touch kiosk view)
 mac/            native macOS app (SwiftUI + AppKit): notch, menu bar, Core supervisor, setup
+scripts/        install-linux.sh, vega-kiosk.sh, ci.sh
 assets/         logo, app icon, menu-bar template icon
 ```

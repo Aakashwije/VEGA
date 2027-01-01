@@ -7,9 +7,10 @@ import { VoiceHud } from "./components/VoiceHud";
 import { Conversations } from "./pages/Conversations";
 import { Documents } from "./pages/Documents";
 import { Home } from "./pages/Home";
+import { Kiosk } from "./pages/Kiosk";
 import { Memory } from "./pages/Memory";
 import { Skills } from "./pages/Skills";
-import { useVega } from "./vega";
+import { isKiosk, useVega } from "./vega";
 
 const PAGES = [
   { id: "home", label: "Home", icon: HomeIcon },
@@ -29,12 +30,16 @@ function Shell() {
   const vega = useVega();
   const { toast } = useToast();
   const [page, setPage] = useState<PageId>(pageFromHash);
+  const [kiosk, setKiosk] = useState(() => isKiosk());
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [voiceHudOpen, setVoiceHudOpen] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   useEffect(() => {
-    const on = () => setPage(pageFromHash());
+    const on = () => {
+      setPage(pageFromHash());
+      setKiosk(isKiosk());
+    };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
@@ -62,6 +67,8 @@ function Shell() {
     await vega.clear();
     toast("Conversation history cleared", "info");
   };
+
+  if (kiosk) return <Kiosk vega={vega} />;
 
   return (
     <div className={`shell orb-theme-${vega.orb}`} data-orb={vega.orb}>
@@ -145,7 +152,8 @@ function Shell() {
         {!vega.connected && (
           <div className="banner" role="status">
             Can't reach VEGA Core. Start it with{" "}
-            <code className="mono">cd core &amp;&amp; ../.venv/bin/python -m vega</code>. Retrying…
+            <code className="mono">cd core &amp;&amp; ../.venv/bin/python -m vega</code> (on Linux:{" "}
+            <code className="mono">systemctl --user start vega</code>). Retrying…
           </div>
         )}
 

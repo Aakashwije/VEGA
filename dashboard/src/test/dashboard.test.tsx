@@ -158,6 +158,13 @@ describe("BriefingView", () => {
 
     rerender(<BriefingView now={now} b={{ ...base, calendar_error: "access hasn't been granted" }} />);
     expect(screen.getByText(/Calendar: access hasn't been granted/)).toBeInTheDocument();
+
+    rerender(<BriefingView now={now} b={{ ...base, events: [] }} />);
+    expect(screen.getByText(/Calendar clear/)).toBeInTheDocument();
+
+    // No calendar on this computer (Linux): no calendar row at all.
+    rerender(<BriefingView now={now} b={{ ...base }} />);
+    expect(screen.queryByText(/Calendar/)).not.toBeInTheDocument();
   });
 });
 

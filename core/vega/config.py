@@ -1,6 +1,7 @@
 """Settings loaded from the repo-level .env file."""
 
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,6 +17,7 @@ class Config:
     address: str  # how VEGA addresses the user, e.g. "sir"; defaults to their name
     local_model: str
     keep_alive: str  # how long Ollama keeps models loaded after the last request
+    num_ctx: int     # context window for every local call; a different size reloads the model
     ollama_host: str
     cloud_provider: str  # none | anthropic | openai
     cloud_model: str
@@ -27,9 +29,10 @@ class Config:
     wake_on_start: bool
     wake_word: str
     stt_model: str
+    stt_device: str  # cpu | cuda (faster-whisper; CUDA needs a CTranslate2 build with it, e.g. on a Jetson)
     tts_engine: str  # kokoro | say
     tts_voice: str   # Kokoro voice id
-    say_voice: str   # macOS voice, the fallback
+    say_voice: str   # system voice, the fallback: a macOS voice name, or an espeak-ng voice on Linux
     speak_all: bool  # also speak replies to typed messages
     # web
     search_backends: tuple[str, ...]  # ddgs engines, tried in order; empty = no web search
@@ -63,6 +66,7 @@ def load_config() -> Config:
         address=os.getenv("VEGA_ADDRESS", "").strip() or user_name,
         local_model=os.getenv("VEGA_LOCAL_MODEL", "qwen3.5:4b"),
         keep_alive=os.getenv("VEGA_KEEP_ALIVE", "4h").strip(),
+        num_ctx=int(os.getenv("VEGA_NUM_CTX", "8192")),
         ollama_host=os.getenv("OLLAMA_HOST", "http://localhost:11434"),
         cloud_provider=os.getenv("VEGA_CLOUD_PROVIDER", "none").strip().lower(),
         cloud_model=os.getenv("VEGA_CLOUD_MODEL", "claude-sonnet-5-5"),
@@ -73,9 +77,10 @@ def load_config() -> Config:
         wake_on_start=_on("VEGA_WAKE_WORD_ON_START"),
         wake_word=os.getenv("VEGA_WAKE_WORD", "vega").strip().lower(),
         stt_model=os.getenv("VEGA_STT_MODEL", "base.en"),
+        stt_device=os.getenv("VEGA_STT_DEVICE", "cpu").strip().lower(),
         tts_engine=os.getenv("VEGA_TTS", "kokoro").strip().lower(),
         tts_voice=os.getenv("VEGA_TTS_VOICE", "bm_george"),
-        say_voice=os.getenv("VEGA_SAY_VOICE", "Daniel"),
+        say_voice=os.getenv("VEGA_SAY_VOICE", "Daniel" if sys.platform == "darwin" else "en-gb"),
         speak_all=_on("VEGA_SPEAK_ALL"),
         search_backends=_list(os.getenv("VEGA_SEARCH", "duckduckgo,google,yahoo")),
         vision=os.getenv("VEGA_VISION", "local").strip().lower(),

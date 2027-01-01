@@ -190,3 +190,13 @@ def test_briefing_tools(monkeypatch, fake_open_meteo, tmp_memory):
 @pytest.mark.parametrize("text", ["will it rain today", "what's on my calendar", "brief me", "am I free at 3"])
 def test_router_offers_tools_for_day_questions(text):
     assert needs_tools(text)
+
+
+def test_briefing_leaves_the_calendar_out_where_there_is_none(monkeypatch, tmp_memory):
+    def never(*a, **k):
+        raise AssertionError("no calendar to read on this computer")
+    monkeypatch.setattr(briefing, "calendar_events", never)
+    monkeypatch.setattr(briefing, "weather", lambda city: (_ for _ in ()).throw(briefing.WeatherUnavailable("x")))
+    out = briefing.compose("sir", "", tmp_memory, now=dt.datetime(2027, 1, 2, 8, 0), calendar=False)
+    assert "calendar_error" not in out and "events" not in out
+    assert "calendar" not in out["text"].lower()

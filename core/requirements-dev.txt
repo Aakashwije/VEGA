@@ -16,3 +16,7 @@ ddgs>=9.16.1
 trafilatura>=2.4
 # documents
 pypdf>=5.0
+# voice tests (numpy only; no audio hardware)
+numpy>=2.0
+# Linux screen capture tests
+pillow>=11

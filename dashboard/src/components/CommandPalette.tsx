@@ -83,10 +83,10 @@ function CommandPaletteDialog({
     };
 
     const base: PaletteItem[] = [
-      { id: "nav-home", group: "Navigate", label: "Home Cockpit", sub: "Live conversation & Mac telemetry", icon: Home, run: () => go("#/home") },
+      { id: "nav-home", group: "Navigate", label: "Home Cockpit", sub: "Live conversation & system telemetry", icon: Home, run: () => go("#/home") },
       { id: "nav-convo", group: "Navigate", label: "Conversations", sub: "Search & export history", icon: MessageSquare, run: () => go("#/conversations") },
       { id: "nav-mem", group: "Navigate", label: "Memory & Notes", sub: "Facts and open to-dos", icon: Brain, run: () => go("#/memory") },
-      { id: "nav-skills", group: "Navigate", label: "Skills", sub: "Inspect & launch Mac tools", icon: Wrench, run: () => go("#/skills") },
+      { id: "nav-skills", group: "Navigate", label: "Skills", sub: "Inspect & launch device tools", icon: Wrench, run: () => go("#/skills") },
 
       {
         id: "act-hud",

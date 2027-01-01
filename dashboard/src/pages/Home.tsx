@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Sparkles,
   Square,
+  Thermometer,
   Trash2,
   Volume2,
   Wand2,
@@ -29,14 +30,7 @@ import { LivingOrb, Soundwave, VegaAvatar } from "../components/Orb";
 import { useToast } from "../components/Overlays";
 import { DonutRing, Sparkline } from "../components/Sparkline";
 import { ToolTraceList } from "../components/ToolTrace";
-import { api, type ChatMessage, type RouteMode, type Vega } from "../vega";
-
-interface SystemInfo {
-  cpu: number;
-  memory: { used: number; total: number };
-  disk: { free: number; total: number };
-  battery: { percent: number; plugged: boolean } | null;
-}
+import { api, hostLabel, type ChatMessage, type RouteMode, type SystemInfo, type Vega } from "../vega";
 
 const GB = 2 ** 30;
 
@@ -59,9 +53,9 @@ const ORB_COPY = {
 } as const;
 
 const STARTER_PROMPTS = [
-  { label: "Check Mac vitals", prompt: "What's my CPU, memory, and battery status right now?", tag: "Local tool" },
+  { label: "Check vitals", prompt: "What's my CPU, memory, and battery status right now?", tag: "Local tool" },
   { label: "Review open notes", prompt: "List my open notes and to-dos.", tag: "Memory" },
-  { label: "Launch Spotify", prompt: "Open Spotify", tag: "Mac control" },
+  { label: "Launch Spotify", prompt: "Open Spotify", tag: "Device control" },
   { label: "Deep architecture", prompt: "/think Design a clean event-driven architecture for a local-first AI assistant", tag: "Cloud /think" },
 ];
 
@@ -351,7 +345,7 @@ function Conversation({
               <div className="empty-stage">
                 <LivingOrb state={vega.orb} size={108} interactive onClick={onOpenVoiceHud} />
                 <h3>What can I help with?</h3>
-                <p>Local-first on your Mac. Escalates to the cloud only when you need deep thinking.</p>
+                <p>Local-first on your own computer. Escalates to the cloud only when you need deep thinking.</p>
                 <div className="starter-grid">
                   {STARTER_PROMPTS.map((s) => (
                     <button
@@ -548,9 +542,9 @@ function Activity({ vega, onOpenVoiceHud }: { vega: Vega; onOpenVoiceHud: () => 
   const busy = vega.orb === "thinking" || vega.orb === "deep";
 
   const quickActions = [
-    { label: "Vitals", icon: Cpu, run: () => vega.send("Check my Mac CPU, memory, disk, and battery status.", "local") },
+    { label: "Vitals", icon: Cpu, run: () => vega.send("Check my CPU, memory, disk, and battery status.", "local") },
     { label: "Notes", icon: ListTodo, run: () => vega.send("List my open notes.", "local") },
-    { label: "Vol 50%", icon: Volume2, run: () => vega.send("Set my Mac volume to 50%", "local") },
+    { label: "Vol 50%", icon: Volume2, run: () => vega.send("Set the volume to 50%", "local") },
     { label: "Voice", icon: Radio, run: onOpenVoiceHud },
   ];
 
@@ -615,10 +609,11 @@ function Activity({ vega, onOpenVoiceHud }: { vega: Vega; onOpenVoiceHud: () => 
   );
 }
 
-function SystemCard() {
+export function SystemCard() {
   const [s, setS] = useState<SystemInfo | null>(null);
   const [cpuHist, setCpuHist] = useState<number[]>([]);
   const [memHist, setMemHist] = useState<number[]>([]);
+  const [gpuHist, setGpuHist] = useState<number[]>([]);
 
   useEffect(() => {
     let alive = true;
@@ -630,6 +625,7 @@ function SystemCard() {
           setCpuHist((prev) => [...prev.slice(-39), next.cpu]);
           const memVal = (100 * next.memory.used) / next.memory.total;
           setMemHist((prev) => [...prev.slice(-39), memVal]);
+          if (next.gpu != null) setGpuHist((prev) => [...prev.slice(-39), next.gpu!]);
         })
         .catch(() => {});
     };
@@ -645,12 +641,16 @@ function SystemCard() {
   const diskPct = s ? 100 - (100 * s.disk.free) / s.disk.total : 0;
   const battCells = s?.battery ? Math.round(s.battery.percent / 10) : 0;
 
+  const title = hostLabel(s?.host);
+  const temps = Object.entries(s?.temps ?? {}).filter(([, v]) => typeof v === "number") as [string, number][];
+
   return (
-    <section className="card sys-card" aria-label="This Mac">
+    <section className="card sys-card" aria-label={title}>
       <div className="card-head">
         <h2 className="row-title">
           <Cpu size={15} className="blue-text" />
-          This Mac
+          {title}
+          {s?.power_mode && <span className="power-chip mono">{s.power_mode.replace(/_/g, " ")}</span>}
         </h2>
         <span className="live-dot-label mono">
           <i /> LIVE
@@ -685,6 +685,40 @@ function SystemCard() {
             </div>
             <Sparkline data={memHist} warn={memPct > 85} />
           </div>
+
+          {s.gpu != null && (
+            <div className="telemetry-box">
+              <div className="tel-head">
+                <span className="label">GPU</span>
+                <strong className={`tel-big mono ${s.gpu > 90 ? "ember-text" : ""}`}>
+                  {Math.round(s.gpu)}
+                  <small>%</small>
+                </strong>
+              </div>
+              <Sparkline data={gpuHist} warn={s.gpu > 90} />
+            </div>
+          )}
+
+          {temps.length > 0 && (
+            <div className="meter meter-wide">
+              <div className="meter-top">
+                <span className="row-inline">
+                  <Thermometer size={12} />
+                  Temperature
+                </span>
+                <span className="mono temp-readings">
+                  {temps.map(([k, v]) => (
+                    <span key={k} className={v >= 80 ? "ember-text" : ""}>
+                      {k.toUpperCase()} {Math.round(v)}°C
+                    </span>
+                  ))}
+                </span>
+              </div>
+              <div className={`bar ${Math.max(...temps.map(([, v]) => v)) >= 80 ? "warn" : ""}`}>
+                <div style={{ width: `${Math.min(100, Math.max(...temps.map(([, v]) => v)))}%` }} />
+              </div>
+            </div>
+          )}
 
           {s.battery && (
             <div className="meter">

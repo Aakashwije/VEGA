@@ -17,3 +17,5 @@ ddgs>=9.16.1
 trafilatura>=2.4
 # documents
 pypdf>=5.0
+# Linux: scales screenshots for screen vision (macOS uses sips)
+pillow>=11; sys_platform == "linux"

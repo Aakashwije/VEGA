@@ -52,6 +52,11 @@ MIGRATIONS = [
     ("messages", "reason", "TEXT"),
     ("facts", "pinned", "INTEGER NOT NULL DEFAULT 0"),
     ("facts", "embedding", "BLOB"),
+    # JSON: the tool calls and results behind an assistant reply. Messages from before
+    # it existed are marked "legacy": their replies lack the tool calls behind them,
+    # which teaches the model to say "Done" without doing anything, so they're kept
+    # out of its history (they still show in the dashboard).
+    ("messages", "trace", "TEXT", "UPDATE messages SET trace = 'legacy'"),
 ]
 
 
@@ -62,10 +67,12 @@ class Memory:
         self._lock = threading.Lock()
         with self._lock:
             self._db.executescript(SCHEMA)
-            for table, column, definition in MIGRATIONS:
+            for table, column, definition, *then in MIGRATIONS:
                 cols = {r["name"] for r in self._db.execute(f"PRAGMA table_info({table})")}
                 if column not in cols:
                     self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+                    for sql in then:
+                        self._db.execute(sql)
             self._db.commit()
 
     def _exec(self, sql: str, args: tuple = ()) -> sqlite3.Cursor:
@@ -76,17 +83,21 @@ class Memory:
 
     # conversation
     def add_message(self, role: str, content: str, route: str | None = None,
-                    reason: str | None = None) -> None:
-        self._exec(
-            "INSERT INTO messages (ts, role, content, route, reason) VALUES (?, ?, ?, ?, ?)",
-            (time.time(), role, content, route, reason),
-        )
+                    reason: str | None = None, trace: str | None = None) -> int:
+        return self._exec(
+            "INSERT INTO messages (ts, role, content, route, reason, trace) VALUES (?, ?, ?, ?, ?, ?)",
+            (time.time(), role, content, route, reason, trace),
+        ).lastrowid
 
     def recent_messages(self, limit: int = 20) -> list[dict]:
         rows = self._exec(
             "SELECT * FROM messages ORDER BY id DESC LIMIT ?", (limit,)
         ).fetchall()
         return [dict(r) for r in reversed(rows)]
+
+    def messages_after(self, message_id: int) -> list[dict]:
+        rows = self._exec("SELECT * FROM messages WHERE id > ? ORDER BY id", (message_id,)).fetchall()
+        return [dict(r) for r in rows]
 
     def messages_since(self, ts: float) -> list[dict]:
         rows = self._exec("SELECT * FROM messages WHERE ts >= ? ORDER BY id", (ts,)).fetchall()

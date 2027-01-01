@@ -26,23 +26,26 @@ export function BriefingView({ b, now }: { b: Briefing; now: number }) {
         )}
       </div>
 
-      <div className="briefing-row">
-        <CalendarDays size={14} className="blue-text" />
-        {b.calendar_error ? (
-          <span className="muted-text">Calendar: {b.calendar_error}</span>
-        ) : upcoming.length === 0 ? (
-          <span className="muted-text">Calendar clear for the rest of today</span>
-        ) : (
-          <ul className="briefing-events">
-            {upcoming.slice(0, 4).map((e) => (
-              <li key={`${e.start}-${e.title}`}>
-                <span className="mono">{e.all_day ? "all day" : eventTime(e.start)}</span> {e.title}
-              </li>
-            ))}
-            {upcoming.length > 4 && <li className="muted-text">+{upcoming.length - 4} more</li>}
-          </ul>
-        )}
-      </div>
+      {/* No events and no error: this computer has no calendar (Linux), so leave the row out. */}
+      {(b.events || b.calendar_error) && (
+        <div className="briefing-row">
+          <CalendarDays size={14} className="blue-text" />
+          {b.calendar_error ? (
+            <span className="muted-text">Calendar: {b.calendar_error}</span>
+          ) : upcoming.length === 0 ? (
+            <span className="muted-text">Calendar clear for the rest of today</span>
+          ) : (
+            <ul className="briefing-events">
+              {upcoming.slice(0, 4).map((e) => (
+                <li key={`${e.start}-${e.title}`}>
+                  <span className="mono">{e.all_day ? "all day" : eventTime(e.start)}</span> {e.title}
+                </li>
+              ))}
+              {upcoming.length > 4 && <li className="muted-text">+{upcoming.length - 4} more</li>}
+            </ul>
+          )}
+        </div>
+      )}
     </>
   );
 }

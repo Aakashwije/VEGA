@@ -40,7 +40,7 @@ def main() -> None:
     free_mb = shutil.disk_usage(kdir).free >> 20
     if free_mb < 600:
         print(f"  Only {free_mb} MB of disk free; voice models need about 300 MB plus headroom.")
-        print("  Free some space first, or set VEGA_TTS=say to use the built-in macOS voice.")
+        print("  Free some space first, or set VEGA_TTS=say to use the built-in system voice.")
         sys.exit(1)
 
     print("\n  ✦ VEGA voice setup\n")
@@ -54,7 +54,7 @@ def main() -> None:
     print(f"  2/2 Speech recognition (Whisper {cfg.stt_model})")
     from .stt import STT
 
-    STT(cfg.stt_model, cfg.models_dir)
+    STT(cfg.stt_model, cfg.models_dir, cfg.stt_device)
     print("    ready")
 
     print("\n  Done. Restart VEGA Core to use the new voice.\n")

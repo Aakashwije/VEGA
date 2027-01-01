@@ -190,11 +190,12 @@ def _a(n: int) -> str:
 
 
 def compose(user: str, city: str, memory: Memory, now: dt.datetime | None = None,
-            request_calendar: bool = False) -> dict:
+            request_calendar: bool = False, calendar: bool = True) -> dict:
     """The briefing as structured sections plus a short spoken paragraph.
 
     It never asks for calendar access by default: an unanswered macOS prompt
-    would hold up the whole briefing.
+    would hold up the whole briefing. `calendar=False` (no calendar on this
+    computer) leaves the calendar out altogether.
     """
     now = now or dt.datetime.now()
     part = "morning" if now.hour < 12 else "afternoon" if now.hour < 18 else "evening"
@@ -211,6 +212,8 @@ def compose(user: str, city: str, memory: Memory, now: dt.datetime | None = None
         out["weather_error"] = str(e)
 
     try:
+        if not calendar:
+            raise CalendarUnavailable("there's no calendar on this computer")
         events = calendar_events(now.date(), request_access=request_calendar)
         upcoming = [e for e in events if e["all_day"] or e["end"].replace(tzinfo=None) > now]
         out["events"] = [{**e, "start": e["start"].isoformat(), "end": e["end"].isoformat()} for e in events]
@@ -223,7 +226,8 @@ def compose(user: str, city: str, memory: Memory, now: dt.datetime | None = None
             spoken.append(f"You have {len(upcoming)} event{'s' if len(upcoming) != 1 else ''} "
                           f"left today, starting with {first['title']} {at}{more}.")
     except CalendarUnavailable as e:
-        out["calendar_error"] = str(e)
+        if calendar:
+            out["calendar_error"] = str(e)
 
     notes = memory.notes()
     out["notes"] = notes[:5]
