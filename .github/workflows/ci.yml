@@ -171,8 +171,11 @@ jobs:
       - name: Python SAST (Bandit)
         run: bandit -r core/vega -ll -ii
 
+      # GHSA-rr9w-vmjp-9cg9: Pillow's ImageMath can crash on INT32_MIN / -1 (no fixed release yet).
+      # VEGA only uses Pillow to resize its own screenshots and never calls ImageMath.
+      # Remove this ignore once a fixed Pillow is out.
       - name: Python dependency vulnerability audit
-        run: pip-audit -r core/requirements-dev.txt --progress-spinner off
+        run: pip-audit -r core/requirements-dev.txt --progress-spinner off --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v7

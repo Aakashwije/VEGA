@@ -339,6 +339,16 @@ def test_jetson_gpu_load_and_power_mode(monkeypatch, tmp_path):
     assert host.device == "Jetson"
 
 
+def test_jetson_power_mode_is_read_right_after_boot(monkeypatch):
+    # time.monotonic() counts from boot, so it is tiny when VEGA starts with the computer.
+    monkeypatch.setattr(linux, "application_dirs", lambda: [])
+    monkeypatch.setattr(jetson, "read_model", lambda path=None: "NVIDIA Jetson Orin Nano Developer Kit")
+    monkeypatch.setattr(jetson.time, "monotonic", lambda: 5.0)
+    host = jetson.JetsonHost()
+    FakeCommands(monkeypatch, {"nvpmodel"}, {"nvpmodel -q": "NV Power Mode: 15W\n0\n"})
+    assert host.power_mode() == "15W"
+
+
 # ---- macOS backend (commands faked) ----------------------------------------------------------
 def test_mac_capture_screen_scales_and_cleans_up(monkeypatch):
     calls = []

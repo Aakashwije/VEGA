@@ -74,16 +74,16 @@ class JetsonHost(LinuxHost):
         self.model = short_model(read_model())
         release = jetpack_release()
         self.os_name = f"{self.os_name} · {release}" if release else self.os_name
-        self._power: tuple[float, str] = (0.0, "")
+        self._power: tuple[float, str] | None = None  # (when read, mode)
 
     def info(self) -> dict:
         return {**super().info(), "model": self.model}
 
     def power_mode(self) -> str:
         """nvpmodel's mode name, e.g. MAXN_SUPER or 15W (cached for a minute)."""
-        at, mode = self._power
-        if time.monotonic() - at < 60:
-            return mode
+        # monotonic() counts from boot, so "never read" can't be a time: right after boot it's < 60.
+        if self._power and time.monotonic() - self._power[0] < 60:
+            return self._power[1]
         mode = ""
         if base.which("nvpmodel"):
             try:
